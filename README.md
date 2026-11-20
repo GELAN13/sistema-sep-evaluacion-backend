@@ -4,7 +4,7 @@ Servidor API REST para la plataforma institucional de evaluación y seguimiento 
 
 ---
 
-## 📋 Requisitos
+## Requisitos
 
 - **Node.js** v18+ (recomendado LTS)
 - **MySQL** 8.0+ o contenedor Docker con MySQL
@@ -12,7 +12,7 @@ Servidor API REST para la plataforma institucional de evaluación y seguimiento 
 
 ---
 
-## 🚀 Puesta en marcha rápida
+## Puesta en marcha rápida
 
 ### 1. Clonar el repositorio
 ```bash
@@ -73,7 +73,7 @@ iniciar-sistema.bat
 
 ---
 
-## 🔑 Cuentas de demostración (Veracruz)
+## Cuentas de demostración (Veracruz)
 
 Contraseña de todas las cuentas: `123456`
 
@@ -86,7 +86,7 @@ Contraseña de todas las cuentas: `123456`
 
 ---
 
-## 🏛️ Características de la API
+## Características de la API
 
 - **Autenticación JWT y control de acceso por roles (RBAC)**.
 - **Filtros oficiales para la SEV**:
