@@ -1,0 +1,74 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+
+const env = require('./config/env');
+const db = require('./config/db');
+const routes = require('./routes');
+const { notFound, errorHandler } = require('./middlewares/errorHandler');
+const { apiLimiter } = require('./middlewares/rateLimiters');
+const { AppError } = require('./utils/AppError');
+const { asyncHandler } = require('./utils/asyncHandler');
+
+const app = express();
+
+app.disable('x-powered-by');
+// La API devuelve información sensible al rol autenticado: se desactiva el
+// ETag y se evita cualquier caché intermedia para no reutilizar respuestas
+// entre sesiones distintas.
+app.set('etag', false);
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Peticiones sin Origin (curl, health checks) son permitidas.
+      if (!origin || env.corsOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(
+        new AppError(403, `Origen no permitido por CORS: ${origin}`, 'CORS_NO_PERMITIDO')
+      );
+    },
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+  })
+);
+
+app.use(express.json({ limit: '100kb' }));
+
+// Registro breve de peticiones en desarrollo.
+if (!env.esProduccion) {
+  app.use((req, res, next) => {
+    const inicio = Date.now();
+    res.on('finish', () => {
+      const ms = Date.now() - inicio;
+      console.log(
+        `${new Date().toISOString()} ${req.method} ${req.originalUrl} -> ${res.statusCode} (${ms} ms)`
+      );
+    });
+    next();
+  });
+}
+
+app.get('/api/health', asyncHandler(async (req, res) => {
+  const [filas] = await db.query('SELECT 1 AS ok');
+  res.json({
+    estado: 'ok',
+    servicio: 'Sistema de Evaluación Institucional SEP',
+    base_datos: filas[0].ok === 1 ? 'conectada' : 'sin conexión',
+    timestamp: new Date().toISOString()
+  });
+}));
+
+app.use('/api', apiLimiter, routes);
+
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;
