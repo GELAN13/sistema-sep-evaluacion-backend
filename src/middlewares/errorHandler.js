@@ -11,18 +11,18 @@ const errorHandler = (err, req, res, next) => {
   let mensaje = err.message || 'Error interno del servidor.';
   let codigo = err.codigo || 'ERROR_INTERNO';
 
-  if (err.code === 'ER_DUP_ENTRY') {
+  if (err.code === '23505' || err.code === 'ER_DUP_ENTRY') {
     statusCode = 409;
     mensaje = 'Ya existe un registro con esos datos.';
     codigo = 'REGISTRO_DUPLICADO';
-  } else if (err.code === 'ER_NO_REFERENCED_ROW_2') {
+  } else if (err.code === '23503') {
     statusCode = 400;
-    mensaje = 'La referencia enviada no existe.';
+    mensaje = 'La referencia enviada no existe o está en uso.';
     codigo = 'REFERENCIA_INVALIDA';
-  } else if (err.code === 'ER_ROW_IS_REFERENCED_2') {
-    statusCode = 409;
-    mensaje = 'No se puede eliminar porque el registro tiene información asociada.';
-    codigo = 'REGISTRO_EN_USO';
+  } else if (err.code === '23514' || err.code === '23502' || err.code === '22P02') {
+    statusCode = 400;
+    mensaje = 'Alguno de los datos enviados no es válido.';
+    codigo = 'DATOS_INVALIDOS';
   } else if (err.type === 'entity.parse.failed') {
     statusCode = 400;
     mensaje = 'El cuerpo de la petición no contiene un JSON válido.';
@@ -31,6 +31,10 @@ const errorHandler = (err, req, res, next) => {
     statusCode = 413;
     mensaje = 'La petición excede el tamaño permitido.';
     codigo = 'PETICION_DEMASIADO_GRANDE';
+  } else if (err.code === 'LIMIT_FILE_SIZE') {
+    statusCode = 413;
+    mensaje = `El documento supera el máximo de ${env.maxUploadMb} MB.`;
+    codigo = 'ARCHIVO_DEMASIADO_GRANDE';
   }
 
   if (statusCode >= 500) {

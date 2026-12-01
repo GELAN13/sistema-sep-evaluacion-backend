@@ -1,19 +1,23 @@
 {
   "name": "sep-evaluacion-backend",
-  "version": "1.0.0",
-  "description": "API REST del Sistema de Evaluación Institucional SEP",
+  "version": "2.0.0",
+  "description": "API REST del Sistema de Evaluación Diagnóstica para IES - SEV Veracruz",
   "main": "src/server.js",
   "private": true,
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "db:check": "node scripts/check-db.js"
+    "db:setup": "node scripts/setup-db.js",
+    "db:check": "node scripts/check-db.js",
+    "db:reset": "node scripts/setup-db.js"
   },
   "keywords": [
     "sep",
+    "sev",
     "evaluacion",
+    "ies",
     "express",
-    "mysql"
+    "postgresql"
   ],
   "author": "Sistema SEP",
   "license": "UNLICENSED",
@@ -21,11 +25,14 @@
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
-    "mysql2": "^3.24.6"
+    "multer": "^2.0.2",
+    "nodemailer": "^7.0.9",
+    "pg": "^8.16.3"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

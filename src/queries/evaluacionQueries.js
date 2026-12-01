@@ -1,163 +1,225 @@
-/**
- * Consultas del módulo de evaluación.
- *
- * Los filtros de dashboard se implementan con el patrón
- * (? IS NULL OR columna = ?) para enviar siempre el mismo número de
- * parámetros y evitar concatenar SQL. El alcance por rol se fuerza en el
- * servicio, nunca se confía en lo que envía el cliente.
- */
 module.exports = {
-  OBTENER_CUESTIONARIO_COMPLETO: `
+  INSTITUCION: `
     SELECT
-      m.id AS modulo_id,
-      m.nombre AS modulo_nombre,
-      m.descripcion,
-      m.orden,
-      p.id AS pregunta_id,
-      p.numero_pregunta,
-      p.texto_pregunta
-    FROM modulos m
-    JOIN preguntas p ON p.modulo_id = m.id AND p.activo = TRUE
-    ORDER BY m.orden ASC, m.id ASC, p.numero_pregunta ASC
-  `,
-
-  OBTENER_RESPUESTAS_INSTITUCION: `
-    SELECT pregunta_id, valor, fecha_respuesta
-    FROM respuestas
-    WHERE institucion_id = ?
-  `,
-
-  CONTAR_REACTIVOS_ACTIVOS: `
-    SELECT COUNT(*) AS total FROM preguntas WHERE activo = TRUE
-  `,
-
-  GUARDAR_RESPUESTA_UPSERT: `
-    INSERT INTO respuestas (institucion_id, pregunta_id, valor)
-    VALUES (?, ?, ?)
-    ON DUPLICATE KEY UPDATE
-      valor = ?,
-      fecha_respuesta = CURRENT_TIMESTAMP
-  `,
-
-  VALIDAR_PREGUNTAS_EXISTENTES: `
-    SELECT id
-    FROM preguntas
-    WHERE activo = TRUE AND id IN (?)
-  `,
-
-  OBTENER_PROMEDIOS_INSTITUCION: `
-    SELECT
-      m.id AS modulo_id,
-      m.nombre AS modulo,
-      ROUND(AVG(r.valor), 2) AS promedio,
-      COUNT(r.id) AS total_respuestas
-    FROM modulos m
-    LEFT JOIN preguntas p ON p.modulo_id = m.id AND p.activo = TRUE
-    LEFT JOIN respuestas r ON r.pregunta_id = p.id AND r.institucion_id = ?
-    GROUP BY m.id, m.nombre, m.orden
-    ORDER BY m.orden ASC, m.id ASC
-  `,
-
-  // Indicadores agregados por módulo con filtros opcionales.
-  // El filtro se aplica en una subconsulta para que los 6 módulos siempre se
-  // muestren aunque el alcance seleccionado no tenga respuestas.
-  OBTENER_INDICADORES_POR_MODULO: `
-    SELECT
-      m.id AS modulo_id,
-      m.nombre AS modulo,
-      m.descripcion,
-      ROUND(AVG(fr.valor), 2) AS promedio,
-      COUNT(DISTINCT fr.institucion_id) AS instituciones_evaluadas,
-      COUNT(fr.id) AS total_respuestas
-    FROM modulos m
-    LEFT JOIN preguntas p ON m.id = p.modulo_id AND p.activo = TRUE
-    LEFT JOIN (
-      SELECT r.id, r.pregunta_id, r.institucion_id, r.valor
-      FROM respuestas r
-      JOIN instituciones i ON i.id = r.institucion_id AND i.activo = TRUE
-      JOIN subsistemas s ON s.id = i.subsistema_id AND s.activo = TRUE
-      WHERE (? IS NULL OR s.tipo_control = ?)
-        AND (? IS NULL OR s.control_detalle = ?)
-        AND (? IS NULL OR s.region = ?)
-        AND (? IS NULL OR i.municipio = ?)
-        AND (? IS NULL OR s.id = ?)
-        AND (? IS NULL OR i.id = ?)
-    ) fr ON fr.pregunta_id = p.id
-    GROUP BY m.id, m.nombre, m.descripcion, m.orden
-    ORDER BY m.orden ASC, m.id ASC
-  `,
-
-  // Promedio general, volumen y cobertura del alcance consultado.
-  OBTENER_RESUMEN_DASHBOARD: `
-    SELECT
-      ROUND(AVG(r.valor), 2) AS promedio_global,
-      COUNT(r.id) AS total_respuestas,
-      COUNT(DISTINCT r.institucion_id) AS instituciones_evaluadas
-    FROM respuestas r
-    JOIN instituciones i ON i.id = r.institucion_id AND i.activo = TRUE
-    JOIN subsistemas s ON s.id = i.subsistema_id AND s.activo = TRUE
-    WHERE (? IS NULL OR s.tipo_control = ?)
-      AND (? IS NULL OR s.control_detalle = ?)
-      AND (? IS NULL OR s.region = ?)
-      AND (? IS NULL OR i.municipio = ?)
-      AND (? IS NULL OR s.id = ?)
-      AND (? IS NULL OR i.id = ?)
-  `,
-
-  OBTENER_DESGLOSE_ENTIDADES: `
-    SELECT
-      s.id AS subsistema_id,
-      s.nombre AS universidad,
-      s.estado,
-      s.region,
-      s.tipo_control,
-      s.control_detalle,
-      i.id AS institucion_id,
-      i.nombre AS facultad_institucion,
-      i.municipio,
-      i.clave_cct,
-      ROUND(AVG(r.valor), 2) AS promedio_general,
-      COUNT(r.id) AS total_respuestas,
-      (SELECT COUNT(*) FROM preguntas p WHERE p.activo = TRUE) AS total_reactivos,
-      ROUND(
-        COUNT(r.id) * 100.0 / NULLIF((SELECT COUNT(*) FROM preguntas p WHERE p.activo = TRUE), 0),
-        0
-      ) AS avance
-    FROM instituciones i
-    JOIN subsistemas s ON i.subsistema_id = s.id
-    LEFT JOIN respuestas r ON i.id = r.institucion_id
-    WHERE i.activo = TRUE
-      AND s.activo = TRUE
-      AND (? IS NULL OR s.tipo_control = ?)
-      AND (? IS NULL OR s.control_detalle = ?)
-      AND (? IS NULL OR s.id = ?)
-      AND (? IS NULL OR i.municipio = ?)
-      AND (? IS NULL OR i.id = ?)
-      AND (? IS NULL OR s.region = ?)
-    GROUP BY
-      i.id, i.nombre, i.municipio, i.clave_cct,
-      s.id, s.nombre, s.estado, s.region, s.tipo_control, s.control_detalle
-    ORDER BY (AVG(r.valor) IS NULL) ASC, AVG(r.valor) DESC, s.nombre ASC, i.nombre ASC
-  `,
-
-  // Comparativo por módulo para cada entidad (usado en el panel de universidad).
-  OBTENER_COMPARATIVO_POR_ENTIDAD: `
-    SELECT
-      i.id AS institucion_id,
-      i.nombre AS facultad_institucion,
-      m.id AS modulo_id,
-      m.nombre AS modulo,
-      ROUND(AVG(r.valor), 2) AS promedio
+      i.id, i.nombre, i.clave_cct, i.campus_plantel, i.municipio, i.localidad,
+      s.id AS subsistema_id, s.nombre AS subsistema_nombre, s.region, s.estado,
+      s.tipo_control, s.control_detalle
     FROM instituciones i
     JOIN subsistemas s ON s.id = i.subsistema_id
-    JOIN preguntas p ON p.activo = TRUE
-    JOIN modulos m ON m.id = p.modulo_id
-    LEFT JOIN respuestas r ON r.pregunta_id = p.id AND r.institucion_id = i.id
-    WHERE i.activo = TRUE
-      AND s.activo = TRUE
-      AND (? IS NULL OR s.id = ?)
-      AND (? IS NULL OR i.id = ?)
-    GROUP BY i.id, i.nombre, m.id, m.nombre, m.orden
-    ORDER BY i.nombre ASC, m.orden ASC
+    WHERE i.id = $1 AND i.activo = TRUE AND s.activo = TRUE
+  `,
+
+  PERIODO_ACTIVO: `
+    SELECT * FROM periodos WHERE estado = 'ABIERTO' ORDER BY fecha_apertura DESC LIMIT 1
+  `,
+
+  PERIODO_POR_ID: `SELECT * FROM periodos WHERE id = $1`,
+
+  AVISO_ACTIVO: `
+    SELECT id, titulo, contenido, version, actualizado_en
+    FROM avisos_privacidad
+    WHERE activo = TRUE
+    ORDER BY actualizado_en DESC
+    LIMIT 1
+  `,
+
+  CUESTIONARIO: `
+    SELECT
+      c.*,
+      per.nombre AS periodo_nombre, per.estado AS periodo_estado,
+      per.fecha_apertura, per.fecha_cierre AS periodo_fecha_cierre
+    FROM cuestionarios c
+    JOIN periodos per ON per.id = c.periodo_id
+    WHERE c.institucion_id = $1 AND c.periodo_id = $2
+  `,
+
+  CREAR_CUESTIONARIO: `
+    INSERT INTO cuestionarios
+      (institucion_id, periodo_id, usuario_id, persona_responsable, cargo_responsable, estado)
+    VALUES ($1,$2,$3,$4,$5,'EN_CAPTURA')
+    ON CONFLICT (institucion_id, periodo_id) DO NOTHING
+    RETURNING id
+  `,
+
+  ACTUALIZAR_AVISO_ACEPTADO: `
+    UPDATE cuestionarios
+    SET aviso_aceptado_en = NOW(), aviso_id = $2,
+        usuario_id = $3, persona_responsable = $4, cargo_responsable = $5,
+        actualizado_en = NOW()
+    WHERE id = $1
+    RETURNING *
+  `,
+
+  ACTUALIZAR_RESPONSABLE: `
+    UPDATE cuestionarios
+    SET usuario_id = $2, persona_responsable = $3, cargo_responsable = $4, actualizado_en = NOW()
+    WHERE id = $1
+  `,
+
+  RUBROS_CON_PREGUNTAS: `
+    SELECT
+      r.id AS rubro_id, r.numero AS rubro_numero, r.nombre AS rubro_nombre,
+      r.descripcion AS rubro_descripcion, r.orden,
+      p.id AS pregunta_id, p.numero AS pregunta_numero, p.texto AS pregunta_texto, p.version
+    FROM rubros r
+    LEFT JOIN preguntas p ON p.rubro_id = r.id AND p.activo = TRUE
+    WHERE r.activo = TRUE
+    ORDER BY r.orden ASC, p.numero ASC
+  `,
+
+  RESPUESTAS: `
+    SELECT pregunta_id, valor, fecha_respuesta
+    FROM respuestas
+    WHERE cuestionario_id = $1
+  `,
+
+  TOTAL_PREGUNTAS: `
+    SELECT COUNT(*)::int AS total FROM preguntas WHERE activo = TRUE
+  `,
+
+  CONTAR_RESPUESTAS: `
+    SELECT COUNT(*)::int AS respondidas FROM respuestas WHERE cuestionario_id = $1
+  `,
+
+  VALIDAR_PREGUNTAS: `
+    SELECT id FROM preguntas WHERE activo = TRUE AND id = ANY($1::int[])
+  `,
+
+  UPSERT_RESPUESTA: `
+    INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
+    VALUES ($1,$2,$3)
+    ON CONFLICT (cuestionario_id, pregunta_id)
+    DO UPDATE SET valor = EXCLUDED.valor, fecha_respuesta = NOW()
+  `,
+
+  EVALUACION_EXTERNA: `
+    SELECT * FROM evaluacion_externa WHERE cuestionario_id = $1
+  `,
+
+  UPSERT_EVALUACION_EXTERNA: `
+    INSERT INTO evaluacion_externa
+      (cuestionario_id, participacion_previa, anio_participacion, acreditaciones,
+       especificacion_acreditacion, comentarios)
+    VALUES ($1,$2,$3,$4,$5,$6)
+    ON CONFLICT (cuestionario_id) DO UPDATE SET
+      participacion_previa = EXCLUDED.participacion_previa,
+      anio_participacion = EXCLUDED.anio_participacion,
+      acreditaciones = EXCLUDED.acreditaciones,
+      especificacion_acreditacion = EXCLUDED.especificacion_acreditacion,
+      comentarios = EXCLUDED.comentarios,
+      actualizado_en = NOW()
+    RETURNING *
+  `,
+
+  CERRAR_CUESTIONARIO: `
+    UPDATE cuestionarios
+    SET estado = 'CERRADO', fecha_cierre = NOW(), actualizado_en = NOW(),
+        motivo_reapertura = NULL, reapertura_solicitada_en = NULL
+    WHERE id = $1
+    RETURNING *
+  `,
+
+  SOLICITAR_REAPERTURA: `
+    UPDATE cuestionarios
+    SET motivo_reapertura = $2, reapertura_solicitada_en = NOW(), actualizado_en = NOW()
+    WHERE id = $1 AND estado = 'CERRADO'
+    RETURNING *
+  `,
+
+  RESULTADOS_POR_RUBRO: `
+    SELECT
+      rb.id AS rubro_id, rb.numero, rb.nombre, rb.descripcion,
+      COUNT(res.id)::int AS total_respuestas,
+      COUNT(*) FILTER (WHERE res.valor = 1)::int AS nivel_1,
+      COUNT(*) FILTER (WHERE res.valor = 2)::int AS nivel_2,
+      COUNT(*) FILTER (WHERE res.valor = 3)::int AS nivel_3,
+      COUNT(*) FILTER (WHERE res.valor = 4)::int AS nivel_4,
+      COUNT(*) FILTER (WHERE res.valor = 5)::int AS nivel_5,
+      ROUND(AVG(res.valor), 2) AS promedio
+    FROM rubros rb
+    LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE
+    LEFT JOIN respuestas res ON res.pregunta_id = p.id AND res.cuestionario_id = $1
+    WHERE rb.activo = TRUE
+    GROUP BY rb.id, rb.numero, rb.nombre, rb.descripcion, rb.orden
+    ORDER BY rb.orden ASC, rb.numero ASC
+  `,
+
+  RESPUESTAS_DETALLE: `
+    SELECT
+      rb.numero AS rubro_numero, rb.nombre AS rubro_nombre,
+      p.id AS pregunta_id, p.numero AS pregunta_numero, p.texto,
+      res.valor
+    FROM respuestas res
+    JOIN preguntas p ON p.id = res.pregunta_id
+    JOIN rubros rb ON rb.id = p.rubro_id
+    WHERE res.cuestionario_id = $1
+    ORDER BY rb.orden ASC, p.numero ASC
+  `,
+
+  HISTORICO_INSTITUCION: `
+    SELECT
+      per.id AS periodo_id, per.nombre AS periodo, per.anio, per.numero,
+      rb.id AS rubro_id, rb.numero AS rubro_numero, rb.nombre AS rubro_nombre,
+      ROUND(AVG(res.valor), 2) AS promedio,
+      COUNT(res.id)::int AS total_respuestas
+    FROM cuestionarios c
+    JOIN periodos per ON per.id = c.periodo_id
+    JOIN respuestas res ON res.cuestionario_id = c.id
+    JOIN preguntas p ON p.id = res.pregunta_id
+    JOIN rubros rb ON rb.id = p.rubro_id
+    WHERE c.institucion_id = $1 AND c.estado = 'CERRADO' AND p.activo = TRUE
+    GROUP BY per.id, per.nombre, per.anio, per.numero, rb.id, rb.numero, rb.nombre
+    ORDER BY per.anio ASC, per.numero ASC, rb.numero ASC
+  `,
+
+  CUESTIONARIO_CERRADO_MAS_RECIENTE: `
+    SELECT c.*, per.nombre AS periodo_nombre
+    FROM cuestionarios c
+    JOIN periodos per ON per.id = c.periodo_id
+    WHERE c.institucion_id = $1 AND c.estado = 'CERRADO'
+    ORDER BY c.fecha_cierre DESC NULLS LAST
+    LIMIT 1
+  `,
+
+  LISTAR_PERIODOS: `
+    SELECT id, anio, numero, nombre, estado, fecha_apertura, fecha_cierre
+    FROM periodos
+    ORDER BY anio DESC, numero DESC
+  `,
+
+  PERIODOS_CON_CUESTIONARIO: `
+    SELECT
+      per.id, per.anio, per.numero, per.nombre, per.estado,
+      per.fecha_apertura, per.fecha_cierre,
+      c.id AS cuestionario_id, c.estado AS cuestionario_estado,
+      c.fecha_cierre AS cuestionario_cierre
+    FROM periodos per
+    LEFT JOIN cuestionarios c
+      ON c.periodo_id = per.id AND c.institucion_id = $1
+    ORDER BY per.anio DESC, per.numero DESC
+  `,
+
+  PREGUNTAS_ACTIVAS_IDS: `
+    SELECT id FROM preguntas WHERE activo = TRUE ORDER BY id
+  `,
+
+  INSERTAR_RESPUESTA: `
+    INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
+    VALUES ($1,$2,$3)
+    ON CONFLICT (cuestionario_id, pregunta_id)
+    DO UPDATE SET valor = EXCLUDED.valor, fecha_respuesta = NOW()
+  `,
+
+  REAPERTURA_PENDIENTE: `
+    SELECT id FROM cuestionarios
+    WHERE id = $1 AND reapertura_solicitada_en IS NOT NULL
+      AND reapertura_autorizada_en IS NULL AND estado = 'CERRADO'
+  `,
+
+  RECHAZAR_REAPERTURA: `
+    UPDATE cuestionarios
+    SET motivo_reapertura = NULL, reapertura_solicitada_en = NULL, actualizado_en = NOW()
+    WHERE id = $1 AND estado = 'CERRADO'
+    RETURNING id
   `
 };

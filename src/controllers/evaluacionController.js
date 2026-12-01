@@ -1,22 +1,44 @@
 const evaluacionService = require('../services/evaluacionService');
 
-exports.getCuestionario = async (req, res) => {
-  const data = await evaluacionService.obtenerCuestionarioConRespuestas(
-    req.usuario.institucion_id
-  );
+exports.cuestionario = async (req, res) => {
+  const data = await evaluacionService.obtenerCuestionario(req.usuario, req.query.periodo_id);
   res.json(data);
 };
 
-exports.postRespuestas = async (req, res) => {
-  const { respuestas } = req.body || {};
+exports.aceptarAviso = async (req, res) => {
+  const resultado = await evaluacionService.aceptarAviso(req.usuario, req.body || {});
+  res.json(resultado);
+};
+
+exports.guardarRespuestas = async (req, res) => {
   const resultado = await evaluacionService.guardarRespuestas(
-    req.usuario.institucion_id,
-    respuestas
+    req.usuario,
+    req.body?.respuestas
   );
   res.json(resultado);
 };
 
-exports.getDashboard = async (req, res) => {
-  const data = await evaluacionService.obtenerDashboard(req.usuario, req.query);
+exports.guardarExterna = async (req, res) => {
+  const resultado = await evaluacionService.guardarEvaluacionExterna(req.usuario, req.body || {});
+  res.json(resultado);
+};
+
+exports.cerrar = async (req, res) => {
+  const resultado = await evaluacionService.cerrarCuestionario(req.usuario);
+  res.json(resultado);
+};
+
+exports.solicitarReapertura = async (req, res) => {
+  const resultado = await evaluacionService.solicitarReapertura(req.usuario, req.body || {});
+  res.json(resultado);
+};
+
+exports.resultados = async (req, res) => {
+  const data = await evaluacionService.resultados(req.usuario, req.query.periodo_id);
+  res.json(data);
+};
+
+exports.historico = async (req, res) => {
+  const data = await evaluacionService.historico(req.usuario);
   res.json(data);
 };

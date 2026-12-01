@@ -57,11 +57,11 @@ if (!env.esProduccion) {
 }
 
 app.get('/api/health', asyncHandler(async (req, res) => {
-  const [filas] = await db.query('SELECT 1 AS ok');
+  const { rows } = await db.query('SELECT 1 AS ok');
   res.json({
     estado: 'ok',
     servicio: 'Sistema de Evaluación Institucional SEP',
-    base_datos: filas[0].ok === 1 ? 'conectada' : 'sin conexión',
+    base_datos: rows[0].ok === 1 ? 'conectada' : 'sin conexión',
     timestamp: new Date().toISOString()
   });
 }));

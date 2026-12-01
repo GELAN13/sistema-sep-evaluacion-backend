@@ -1,0 +1,209 @@
+const db = require('../config/db');
+const queries = require('../queries/periodosQueries');
+const bitacora = require('./bitacoraService');
+const { AppError } = require('../utils/AppError');
+const { exigirEntero, exigirTexto, parsearBooleano } = require('../utils/validators');
+
+const ESTADOS = ['PLANEADO', 'ABIERTO', 'CERRADO'];
+
+class PeriodosService {
+  async listar() {
+    const { rows } = await db.query(queries.LISTAR);
+    return { periodos: rows };
+  }
+
+  async crear(datos = {}, adminId) {
+    const anio = exigirEntero(datos.anio, 'año', { min: 2000, max: 2100 });
+    const numero = exigirEntero(datos.numero, 'número de periodo', { min: 1, max: 4 });
+    const nombre = datos.nombre
+      ? exigirTexto(datos.nombre, 'nombre del periodo', { min: 4, max: 20 })
+      : `${anio}-${numero}`;
+
+    const { rows } = await db.query(queries.CREAR, [anio, numero, nombre, adminId]);
+    await bitacora.registrar({
+      usuarioId: adminId,
+      accion: 'PERIODO_CREADO',
+      entidad: 'periodos',
+      entidadId: rows[0].id,
+      detalle: { nombre, anio, numero }
+    });
+    return { mensaje: 'Periodo creado en estado planeado.', periodo: rows[0] };
+  }
+
+  async cambiarEstado(id, estado, adminId) {
+    const periodoId = exigirEntero(id, 'periodo', { min: 1 });
+    if (!ESTADOS.includes(estado)) {
+      throw new AppError(400, 'El estado del periodo no es válido.', 'ESTADO_INVALIDO');
+    }
+
+    const periodo = await db.transaccion(async (cliente) => {
+      const { rows } = await cliente.query(queries.POR_ID, [periodoId]);
+      if (rows.length === 0) {
+        throw new AppError(404, 'Periodo no encontrado.', 'PERIODO_NO_ENCONTRADO');
+      }
+      if (estado === 'ABIERTO') {
+        await cliente.query(queries.CERRAR_ABIERTOS, [periodoId]);
+      }
+      const { rows: actualizado } = await cliente.query(queries.CAMBIAR_ESTADO, [periodoId, estado]);
+      await cliente.query(
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
+         VALUES ($1,$2,'periodos',$3,$4)`,
+        [
+          adminId,
+          estado === 'ABIERTO' ? 'PERIODO_ABIERTO' : 'PERIODO_ESTADO',
+          periodoId,
+          JSON.stringify({ estado, nombre: rows[0].nombre })
+        ]
+      );
+      return actualizado[0];
+    });
+
+    const mensajes = {
+      ABIERTO: 'Periodo abierto. Las instituciones ya pueden capturar su evaluación.',
+      CERRADO: 'Periodo cerrado. Los cuestionarios quedan protegidos contra cambios.',
+      PLANEADO: 'Periodo marcado como planeado.'
+    };
+    return { mensaje: mensajes[estado], periodo };
+  }
+
+  async obtenerAviso() {
+    const { rows } = await db.query(queries.AVISO_ACTIVO);
+    return { aviso: rows[0] || null };
+  }
+
+  async publicarAviso(datos = {}, adminId) {
+    const titulo = exigirTexto(datos.titulo, 'título', { min: 8, max: 180 });
+    const contenido = exigirTexto(datos.contenido, 'contenido', { min: 50, max: 30000 });
+    const version = datos.version
+      ? exigirTexto(datos.version, 'versión', { min: 1, max: 20 })
+      : '1.0';
+
+    const aviso = await db.transaccion(async (cliente) => {
+      await cliente.query(queries.DESACTIVAR_AVISOS);
+      const { rows } = await cliente.query(queries.INSERTAR_AVISO, [
+        titulo,
+        contenido,
+        version,
+        adminId
+      ]);
+      await cliente.query(
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
+         VALUES ($1,'AVISO_PUBLICADO','avisos_privacidad',$2,$3)`,
+        [adminId, rows[0].id, JSON.stringify({ version, titulo })]
+      );
+      return rows[0];
+    });
+
+    return { mensaje: 'Aviso de privacidad publicado. Ahora es la versión vigente.', aviso };
+  }
+
+  /** Listado del instrumento agrupado por rubro. */
+  async listarInstrumento() {
+    const { rows } = await db.query(queries.INSTRUMENTO);
+    const rubros = new Map();
+    for (const fila of rows) {
+      if (!rubros.has(fila.rubro_id)) {
+        rubros.set(fila.rubro_id, {
+          id: fila.rubro_id,
+          numero: fila.rubro_numero,
+          nombre: fila.rubro_nombre,
+          descripcion: fila.rubro_descripcion,
+          activo: fila.rubro_activo,
+          preguntas: []
+        });
+      }
+      if (fila.pregunta_id) {
+        rubros.get(fila.rubro_id).preguntas.push({
+          id: fila.pregunta_id,
+          numero: fila.numero,
+          texto: fila.texto,
+          version: fila.version,
+          activo: fila.pregunta_activa
+        });
+      }
+    }
+    return { rubros: [...rubros.values()] };
+  }
+
+  async agregarPregunta(rubroId, datos = {}, adminId) {
+    const id = exigirEntero(rubroId, 'rubro', { min: 1 });
+    const texto = exigirTexto(datos.texto, 'texto de la pregunta', { min: 15, max: 1000 });
+
+    const pregunta = await db.transaccion(async (cliente) => {
+      const { rows } = await cliente.query(queries.RUBRO_POR_ID, [id]);
+      if (rows.length === 0) {
+        throw new AppError(404, 'Rubro no encontrado.', 'RUBRO_NO_ENCONTRADO');
+      }
+      const { rows: consecutivo } = await cliente.query(queries.SIGUIENTE_NUMERO_PREGUNTA, [id]);
+      const numero = consecutivo[0].siguiente;
+      const { rows: creada } = await cliente.query(queries.INSERTAR_PREGUNTA, [
+        id,
+        numero,
+        texto,
+        '1.0',
+        true
+      ]);
+      await cliente.query(
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
+         VALUES ($1,'PREGUNTA_CREADA','preguntas',$2,$3)`,
+        [adminId, creada[0].id, JSON.stringify({ rubro_id: id, numero })]
+      );
+      return creada[0];
+    });
+
+    return { mensaje: 'Pregunta agregada al rubro.', pregunta };
+  }
+
+  async actualizarPregunta(preguntaId, datos = {}, adminId) {
+    const id = exigirEntero(preguntaId, 'pregunta', { min: 1 });
+    const texto = datos.texto
+      ? exigirTexto(datos.texto, 'texto de la pregunta', { min: 15, max: 1000 })
+      : null;
+    const activo = parsearBooleano(datos.activo, 'activo');
+
+    const { rows } = await db.query(queries.ACTUALIZAR_PREGUNTA, [id, texto, activo]);
+    if (rows.length === 0) {
+      throw new AppError(404, 'Pregunta no encontrada.', 'PREGUNTA_NO_ENCONTRADA');
+    }
+    await bitacora.registrar({
+      usuarioId: adminId,
+      accion: 'PREGUNTA_ACTUALIZADA',
+      entidad: 'preguntas',
+      entidadId: id,
+      detalle: { activo }
+    });
+    return { mensaje: 'Pregunta actualizada.', pregunta: rows[0] };
+  }
+
+  async actualizarRubro(rubroId, datos = {}, adminId) {
+    const id = exigirEntero(rubroId, 'rubro', { min: 1 });
+    const nombre = datos.nombre ? exigirTexto(datos.nombre, 'nombre del rubro', { min: 5, max: 180 }) : null;
+    const descripcion = datos.descripcion
+      ? exigirTexto(datos.descripcion, 'descripción', { min: 10, max: 2000 })
+      : null;
+    const activo = parsearBooleano(datos.activo, 'activo');
+
+    const { rows } = await db.query(
+      `UPDATE rubros
+       SET nombre = COALESCE($2, nombre),
+           descripcion = COALESCE($3, descripcion),
+           activo = COALESCE($4, activo)
+       WHERE id = $1
+       RETURNING *`,
+      [id, nombre, descripcion, activo]
+    );
+    if (rows.length === 0) {
+      throw new AppError(404, 'Rubro no encontrado.', 'RUBRO_NO_ENCONTRADO');
+    }
+    await bitacora.registrar({
+      usuarioId: adminId,
+      accion: 'RUBRO_ACTUALIZADO',
+      entidad: 'rubros',
+      entidadId: id,
+      detalle: { activo }
+    });
+    return { mensaje: 'Rubro actualizado.', rubro: rows[0] };
+  }
+}
+
+module.exports = new PeriodosService();

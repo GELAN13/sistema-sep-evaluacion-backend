@@ -2,32 +2,22 @@ const express = require('express');
 
 const evaluacionController = require('../controllers/evaluacionController');
 const { verificarToken, permitirRoles } = require('../middlewares/authMiddleware');
-const { ROLES } = require('../utils/validators');
+const { ROLES } = require('../config/constants');
 const { asyncHandler } = require('../utils/asyncHandler');
 
 const router = express.Router();
 
-// Solo las instituciones responden el cuestionario.
-router.get(
-  '/cuestionario',
-  verificarToken,
-  permitirRoles(ROLES.INSTITUCION),
-  asyncHandler(evaluacionController.getCuestionario)
-);
+// Solo las instituciones responden el cuestionario y consultan sus resultados.
+router.use(verificarToken, permitirRoles(ROLES.INSTITUCION));
 
-router.post(
-  '/cuestionario',
-  verificarToken,
-  permitirRoles(ROLES.INSTITUCION),
-  asyncHandler(evaluacionController.postRespuestas)
-);
+router.get('/cuestionario', asyncHandler(evaluacionController.cuestionario));
+router.post('/aviso', asyncHandler(evaluacionController.aceptarAviso));
+router.post('/respuestas', asyncHandler(evaluacionController.guardarRespuestas));
+router.post('/externa', asyncHandler(evaluacionController.guardarExterna));
+router.post('/cerrar', asyncHandler(evaluacionController.cerrar));
+router.post('/reapertura', asyncHandler(evaluacionController.solicitarReapertura));
 
-// Todos los roles consultan dashboard, pero el servicio limita el alcance.
-router.get(
-  '/dashboard',
-  verificarToken,
-  permitirRoles(ROLES.PRINCIPAL, ROLES.SUBSISTEMA, ROLES.INSTITUCION),
-  asyncHandler(evaluacionController.getDashboard)
-);
+router.get('/resultados', asyncHandler(evaluacionController.resultados));
+router.get('/historico', asyncHandler(evaluacionController.historico));
 
 module.exports = router;

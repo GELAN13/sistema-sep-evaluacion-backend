@@ -9,8 +9,8 @@ const iniciar = async () => {
     await db.query('SELECT 1');
     console.log(`[BD] Conectado a ${env.db.host}:${env.db.port}/${env.db.database}`);
   } catch (error) {
-    console.error('[BD] No fue posible conectar con MySQL.');
-    console.error(`     Verifique que el contenedor esté activo en el puerto ${env.db.port}.`);
+    console.error('[BD] No fue posible conectar con PostgreSQL.');
+    console.error(`     Verifique que el servicio esté activo en el puerto ${env.db.port}.`);
     console.error(`     Detalle: ${error.message}`);
     process.exit(1);
   }
@@ -36,13 +36,13 @@ const cerrar = (senal) => {
   forzarSalida.unref();
 
   if (!servidor) {
-    db.end().finally(() => process.exit(0));
+    db.pool.end().finally(() => process.exit(0));
     return;
   }
 
   servidor.close(async () => {
     try {
-      await db.end();
+      await db.pool.end();
       console.log('[API] Conexiones cerradas correctamente.');
       process.exit(0);
     } catch (error) {
@@ -56,3 +56,4 @@ process.on('SIGINT', () => cerrar('SIGINT'));
 process.on('SIGTERM', () => cerrar('SIGTERM'));
 
 iniciar();
+

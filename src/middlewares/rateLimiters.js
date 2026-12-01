@@ -8,7 +8,7 @@ const mensajeLimite = (texto) => ({
 // Límite general de la API: protege contra ráfagas o scripts.
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 600,
+  limit: 900,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: mensajeLimite('Demasiadas solicitudes. Intente nuevamente en unos minutos.')
@@ -26,7 +26,7 @@ const loginLimiter = rateLimit({
 
 const registroLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  limit: 10,
+  limit: 12,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: mensajeLimite('Se alcanzó el límite de registros. Intente más tarde.')

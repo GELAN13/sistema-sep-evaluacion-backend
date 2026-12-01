@@ -27,23 +27,39 @@ const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
   .map((origen) => origen.trim())
   .filter(Boolean);
 
+const raiz = path.resolve(__dirname, '../..');
+const uploadDir = path.resolve(raiz, process.env.UPLOAD_DIR || 'uploads/validaciones');
+
 const env = {
   nodeEnv,
   esProduccion: nodeEnv === 'production',
   port: Number(process.env.PORT) || 4000,
   db: {
     host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT) || 3306,
+    port: Number(process.env.DB_PORT) || 5432,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME,
-    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT) || 10
+    ssl: String(process.env.DB_SSL || 'false') === 'true',
+    max: Number(process.env.DB_POOL_MAX) || 10
   },
   jwt: {
     secret: jwtSecret,
     expiresIn: process.env.JWT_EXPIRES_IN || '8h'
   },
-  corsOrigins
+  corsOrigins,
+  appUrl: process.env.APP_URL || 'http://localhost:5173',
+  uploadDir,
+  maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 8,
+  mail: {
+    mode: (process.env.MAIL_MODE || 'console').toLowerCase(),
+    from: process.env.MAIL_FROM || 'Sistema de Evaluación SEV <no-responder@sev.gob.mx>',
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: String(process.env.SMTP_SECURE || 'false') === 'true',
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || ''
+  }
 };
 
 module.exports = env;

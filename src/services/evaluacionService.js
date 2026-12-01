@@ -1,143 +1,281 @@
 const db = require('../config/db');
 const queries = require('../queries/evaluacionQueries');
+const bitacora = require('./bitacoraService');
 const { AppError } = require('../utils/AppError');
+const { ROLES } = require('../config/constants');
 const {
-  ROLES,
-  parsearEnteroPositivo,
-  parsearTextoFiltro
+  exigirEntero,
+  exigirTexto,
+  parsearBooleano
 } = require('../utils/validators');
 
-const leerFiltroId = (valor, campo) => {
-  if (Array.isArray(valor)) {
-    throw new AppError(400, `El filtro ${campo} no es válido.`, 'FILTRO_INVALIDO');
-  }
-  return parsearEnteroPositivo(valor, campo);
-};
+const preguntaValida = (item, indice) => {
+  const preguntaId = Number(item?.pregunta_id);
+  const valor = Number(item?.valor);
 
-const leerFiltroTexto = (valor, campo) => {
-  if (Array.isArray(valor)) {
-    throw new AppError(400, `El filtro ${campo} no es válido.`, 'FILTRO_INVALIDO');
+  if (!Number.isInteger(preguntaId) || preguntaId <= 0) {
+    throw new AppError(
+      400,
+      `La respuesta ${indice + 1} tiene un identificador de pregunta inválido.`,
+      'RESPUESTA_INVALIDA'
+    );
   }
-  return parsearTextoFiltro(valor, campo);
+  if (!Number.isInteger(valor) || valor < 1 || valor > 5) {
+    throw new AppError(
+      400,
+      `El valor de la pregunta ${preguntaId} debe ser un entero entre 1 y 5.`,
+      'VALOR_INVALIDO'
+    );
+  }
+  return { pregunta_id: preguntaId, valor };
 };
 
 class EvaluacionService {
-  /**
-   * Devuelve los 6 módulos con sus 5 preguntas y las respuestas previamente
-   * guardadas por la institución, además del avance del cuestionario.
-   */
-  async obtenerCuestionarioConRespuestas(institucionId) {
-    if (!institucionId) {
+  async perfilInstitucion(usuario) {
+    if (!usuario?.institucion_id) {
       throw new AppError(
         403,
         'La cuenta no está vinculada a una institución educativa.',
         'SIN_INSTITUCION'
       );
     }
+    const { rows } = await db.query(queries.INSTITUCION, [usuario.institucion_id]);
+    if (rows.length === 0) {
+      throw new AppError(404, 'La institución no existe o está inactiva.', 'INSTITUCION_NO_ENCONTRADA');
+    }
+    return rows[0];
+  }
 
-    const [filasResult, respuestasResult, totalResult] = await Promise.all([
-      db.query(queries.OBTENER_CUESTIONARIO_COMPLETO),
-      db.query(queries.OBTENER_RESPUESTAS_INSTITUCION, [institucionId]),
-      db.query(queries.CONTAR_REACTIVOS_ACTIVOS)
+  async resolverPeriodo(periodoId) {
+    if (periodoId) {
+      const id = exigirEntero(periodoId, 'periodo', { min: 1 });
+      const { rows } = await db.query(queries.PERIODO_POR_ID, [id]);
+      if (rows.length === 0) {
+        throw new AppError(404, 'Periodo no encontrado.', 'PERIODO_NO_ENCONTRADO');
+      }
+      return rows[0];
+    }
+
+    const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
+    if (abiertos.length > 0) return abiertos[0];
+
+    const { rows } = await db.query(
+      'SELECT * FROM periodos ORDER BY anio DESC, numero DESC LIMIT 1'
+    );
+    if (rows.length === 0) {
+      throw new AppError(
+        404,
+        'Aún no hay periodos de evaluación configurados por la SEV.',
+        'SIN_PERIODOS'
+      );
+    }
+    return rows[0];
+  }
+
+  async obtenerCuestionario(usuario, periodoId) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const periodo = await this.resolverPeriodo(periodoId);
+
+    const [{ rows: existentes }, { rows: periodos }, { rows: avisos }] = await Promise.all([
+      db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]),
+      db.query(queries.PERIODOS_CON_CUESTIONARIO, [institucion.id]),
+      db.query(queries.AVISO_ACTIVO)
     ]);
 
-    const filas = filasResult[0];
-    const respuestas = respuestasResult[0];
-    const totalReactivos = totalResult[0][0]?.total || 0;
+    let cuestionario = existentes[0] || null;
 
-    const mapaRespuestas = new Map();
-    respuestas.forEach((r) => mapaRespuestas.set(r.pregunta_id, r.valor));
+    if (!cuestionario && periodo.estado === 'ABIERTO') {
+      const { rows } = await db.query(queries.CREAR_CUESTIONARIO, [
+        institucion.id,
+        periodo.id,
+        usuario.id,
+        `${usuario.titulo || ''} ${usuario.nombre_completo}`.trim(),
+        usuario.cargo || 'Responsable institucional'
+      ]);
+      if (rows.length > 0) {
+        const { rows: creado } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+        cuestionario = creado[0] || null;
+        await bitacora.registrar({
+          usuarioId: usuario.id,
+          accion: 'CUESTIONARIO_INICIADO',
+          entidad: 'cuestionarios',
+          entidadId: cuestionario?.id,
+          detalle: { periodo: periodo.nombre }
+        });
+      }
+    }
 
-    const modulosMap = new Map();
-    filas.forEach((fila) => {
-      if (!modulosMap.has(fila.modulo_id)) {
-        modulosMap.set(fila.modulo_id, {
-          id: fila.modulo_id,
-          nombre: fila.modulo_nombre,
-          descripcion: fila.descripcion,
+    const estado = cuestionario?.estado || 'SIN_INICIAR';
+    const cerrado = estado === 'CERRADO';
+    const periodoAbierto = periodo.estado === 'ABIERTO';
+    const puedeEditar = Boolean(
+      cuestionario && !cerrado && (periodoAbierto || estado === 'REABIERTO')
+    );
+
+    const [{ rows: filas }, { rows: respuestas }, { rows: total }, { rows: externa }] =
+      await Promise.all([
+        db.query(queries.RUBROS_CON_PREGUNTAS),
+        cuestionario ? db.query(queries.RESPUESTAS, [cuestionario.id]) : Promise.resolve({ rows: [] }),
+        db.query(queries.TOTAL_PREGUNTAS),
+        cuestionario
+          ? db.query(queries.EVALUACION_EXTERNA, [cuestionario.id])
+          : Promise.resolve({ rows: [] })
+      ]);
+
+    const mapa = new Map(respuestas.map((r) => [r.pregunta_id, r.valor]));
+    const rubros = new Map();
+    for (const fila of filas) {
+      if (!rubros.has(fila.rubro_id)) {
+        rubros.set(fila.rubro_id, {
+          id: fila.rubro_id,
+          numero: fila.rubro_numero,
+          nombre: fila.rubro_nombre,
+          descripcion: fila.rubro_descripcion,
           preguntas: []
         });
       }
-      modulosMap.get(fila.modulo_id).preguntas.push({
-        id: fila.pregunta_id,
-        numero: fila.numero_pregunta,
-        texto: fila.texto_pregunta,
-        valor: mapaRespuestas.get(fila.pregunta_id) || null
-      });
-    });
+      if (fila.pregunta_id) {
+        rubros.get(fila.rubro_id).preguntas.push({
+          id: fila.pregunta_id,
+          numero: fila.pregunta_numero,
+          texto: fila.pregunta_texto,
+          version: fila.version,
+          valor: mapa.get(fila.pregunta_id) || null
+        });
+      }
+    }
 
-    const modulos = Array.from(modulosMap.values());
+    const totalReactivos = total[0]?.total || 0;
     const respondidas = respuestas.length;
 
     return {
-      modulos,
+      institucion,
+      periodo,
+      periodos,
+      aviso: avisos[0] || null,
+      aviso_aceptado: Boolean(cuestionario?.aviso_aceptado_en),
+      cuestionario: cuestionario
+        ? {
+            id: cuestionario.id,
+            estado: cuestionario.estado,
+            fecha_inicio: cuestionario.fecha_inicio,
+            fecha_cierre: cuestionario.fecha_cierre,
+            motivo_reapertura: cuestionario.motivo_reapertura,
+            reapertura_solicitada_en: cuestionario.reapertura_solicitada_en,
+            veces_reaperturado: cuestionario.veces_reaperturado,
+            persona_responsable: cuestionario.persona_responsable,
+            cargo_responsable: cuestionario.cargo_responsable
+          }
+        : null,
+      rubros: [...rubros.values()],
+      evaluacion_externa: externa[0] || null,
       progreso: {
         respondidas,
         total: totalReactivos,
-        porcentaje: totalReactivos > 0 ? Math.round((respondidas / totalReactivos) * 100) : 0,
-        ultima_actualizacion:
-          respuestas.length > 0
-            ? respuestas.reduce(
-                (max, r) => (r.fecha_respuesta > max ? r.fecha_respuesta : max),
-                respuestas[0].fecha_respuesta
-              )
-            : null
-      }
+        porcentaje: totalReactivos > 0 ? Math.round((respondidas / totalReactivos) * 100) : 0
+      },
+      puede_editar: puedeEditar,
+      cerrado
     };
   }
 
-  /**
-   * Guarda o actualiza respuestas en una transacción. La institución siempre
-   * se toma del token, nunca del cuerpo de la petición.
-   */
-  async guardarRespuestas(institucionId, listaRespuestas) {
-    if (!institucionId) {
-      throw new AppError(
-        403,
-        'Solo una institución puede registrar respuestas.',
-        'SIN_INSTITUCION'
-      );
+  async aceptarAviso(usuario, { aviso_id: avisoId }) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
+    if (abiertos.length === 0) {
+      throw new AppError(409, 'No hay un periodo de evaluación abierto.', 'PERIODO_NO_ABIERTO');
     }
-    if (!Array.isArray(listaRespuestas) || listaRespuestas.length === 0) {
+    const periodo = abiertos[0];
+    const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+    let cuestionario = rows[0];
+
+    if (!cuestionario) {
+      const { rows: creado } = await db.query(queries.CREAR_CUESTIONARIO, [
+        institucion.id,
+        periodo.id,
+        usuario.id,
+        `${usuario.titulo || ''} ${usuario.nombre_completo}`.trim(),
+        usuario.cargo || 'Responsable institucional'
+      ]);
+      if (creado.length === 0) {
+        throw new AppError(409, 'No fue posible iniciar el cuestionario.', 'CUESTIONARIO_EXISTENTE');
+      }
+      const { rows: nuevo } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+      cuestionario = nuevo[0];
+    }
+
+    if (cuestionario.estado === 'CERRADO') {
+      throw new AppError(409, 'El cuestionario está cerrado.', 'CUESTIONARIO_CERRADO');
+    }
+
+    let idAviso = avisoId ? exigirEntero(avisoId, 'aviso', { min: 1 }) : null;
+    if (!idAviso) {
+      const { rows: avisos } = await db.query(queries.AVISO_ACTIVO);
+      idAviso = avisos[0]?.id || null;
+    }
+
+    const { rows: actualizado } = await db.query(queries.ACTUALIZAR_AVISO_ACEPTADO, [
+      cuestionario.id,
+      idAviso,
+      usuario.id,
+      `${usuario.titulo || ''} ${usuario.nombre_completo}`.trim(),
+      usuario.cargo || 'Responsable institucional'
+    ]);
+
+    await bitacora.registrar({
+      usuarioId: usuario.id,
+      accion: 'AVISO_ACEPTADO',
+      entidad: 'cuestionarios',
+      entidadId: cuestionario.id,
+      detalle: { aviso_id: idAviso }
+    });
+
+    return { mensaje: 'Aviso de privacidad aceptado. Puede iniciar la captura.', cuestionario: actualizado[0] };
+  }
+
+  async guardarRespuestas(usuario, respuestas) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
+    const periodo = abiertos[0] || (await this.resolverPeriodo());
+
+    const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+    const cuestionario = rows[0];
+    if (!cuestionario) {
+      throw new AppError(409, 'Primero acepte el aviso de privacidad.', 'SIN_CUESTIONARIO');
+    }
+    if (!cuestionario.aviso_aceptado_en) {
+      throw new AppError(409, 'Debe aceptar el aviso de privacidad antes de responder.', 'AVISO_NO_ACEPTADO');
+    }
+    if (cuestionario.estado === 'CERRADO') {
+      throw new AppError(409, 'El cuestionario está cerrado y no admite cambios.', 'CUESTIONARIO_CERRADO');
+    }
+    if (periodo.estado !== 'ABIERTO' && cuestionario.estado !== 'REABIERTO') {
+      throw new AppError(409, 'El periodo de evaluación no está abierto.', 'PERIODO_NO_ABIERTO');
+    }
+
+    if (!Array.isArray(respuestas) || respuestas.length === 0) {
       throw new AppError(400, 'Debe enviar al menos una respuesta.', 'SIN_RESPUESTAS');
     }
-    if (listaRespuestas.length > 30) {
-      throw new AppError(400, 'El cuestionario tiene un máximo de 30 reactivos.', 'DEMASIADAS_RESPUESTAS');
+    if (respuestas.length > 60) {
+      throw new AppError(400, 'El instrumento tiene un máximo de 60 reactivos.', 'DEMASIADAS_RESPUESTAS');
     }
 
-    const idsVistos = new Set();
-    const normalizadas = listaRespuestas.map((item, indice) => {
-      const preguntaId = Number(item?.pregunta_id);
-      const valor = Number(item?.valor);
-
-      if (!Number.isInteger(preguntaId) || preguntaId <= 0) {
+    const vistos = new Set();
+    const normalizadas = respuestas.map((item, indice) => {
+      const respuesta = preguntaValida(item, indice);
+      if (vistos.has(respuesta.pregunta_id)) {
         throw new AppError(
           400,
-          `La respuesta ${indice + 1} tiene un identificador de pregunta inválido.`,
-          'RESPUESTA_INVALIDA'
-        );
-      }
-      if (!Number.isInteger(valor) || valor < 1 || valor > 5) {
-        throw new AppError(
-          400,
-          `El valor de la pregunta ${preguntaId} debe estar entre 1 y 5.`,
-          'VALOR_INVALIDO'
-        );
-      }
-      if (idsVistos.has(preguntaId)) {
-        throw new AppError(
-          400,
-          `La pregunta ${preguntaId} está repetida en el envío.`,
+          `La pregunta ${respuesta.pregunta_id} está repetida en el envío.`,
           'PREGUNTA_DUPLICADA'
         );
       }
-
-      idsVistos.add(preguntaId);
-      return { pregunta_id: preguntaId, valor };
+      vistos.add(respuesta.pregunta_id);
+      return respuesta;
     });
 
     const ids = normalizadas.map((r) => r.pregunta_id);
-    const [existentes] = await db.query(queries.VALIDAR_PREGUNTAS_EXISTENTES, [ids]);
+    const { rows: existentes } = await db.query(queries.VALIDAR_PREGUNTAS, [ids]);
     if (existentes.length !== ids.length) {
       throw new AppError(
         400,
@@ -146,37 +284,31 @@ class EvaluacionService {
       );
     }
 
-    const conexion = await db.getConnection();
-    try {
-      await conexion.beginTransaction();
-
+    await db.transaccion(async (cliente) => {
       for (const respuesta of normalizadas) {
-        await conexion.query(queries.GUARDAR_RESPUESTA_UPSERT, [
-          institucionId,
+        await cliente.query(queries.UPSERT_RESPUESTA, [
+          cuestionario.id,
           respuesta.pregunta_id,
-          respuesta.valor,
           respuesta.valor
         ]);
       }
+      if (cuestionario.estado === 'EN_CAPTURA') {
+        await cliente.query(
+          "UPDATE cuestionarios SET estado = 'ABIERTO', actualizado_en = NOW() WHERE id = $1",
+          [cuestionario.id]
+        );
+      }
+    });
 
-      await conexion.commit();
-    } catch (error) {
-      await conexion.rollback();
-      throw error;
-    } finally {
-      conexion.release();
-    }
-
-    const [conteo] = await db.query(
-      'SELECT COUNT(*) AS respondidas FROM respuestas WHERE institucion_id = ?',
-      [institucionId]
-    );
-    const [total] = await db.query(queries.CONTAR_REACTIVOS_ACTIVOS);
+    const [{ rows: conteo }, { rows: total }] = await Promise.all([
+      db.query(queries.CONTAR_RESPUESTAS, [cuestionario.id]),
+      db.query(queries.TOTAL_PREGUNTAS)
+    ]);
     const respondidas = conteo[0].respondidas;
     const totalReactivos = total[0].total;
 
     return {
-      mensaje: 'Evaluación guardada correctamente.',
+      mensaje: 'Avance guardado correctamente.',
       guardadas: normalizadas.length,
       progreso: {
         respondidas,
@@ -186,136 +318,184 @@ class EvaluacionService {
     };
   }
 
-  /**
-   * Resuelve el alcance de datos permitido según el rol autenticado.
-   * Un usuario de subsistema solo puede ver su universidad y uno de
-   * institución solo su propia facultad, aunque manipule los query params.
-   */
-  resolverAlcance(usuario, filtros = {}) {
-    let tipoControl = leerFiltroTexto(filtros.tipo_control, 'tipo_control');
-    let controlDetalle = leerFiltroTexto(filtros.control_detalle, 'control_detalle');
-    let region = leerFiltroTexto(filtros.region, 'region');
-    let municipio = leerFiltroTexto(filtros.municipio, 'municipio');
-    let subsistemaId = leerFiltroId(filtros.subsistema_id, 'subsistema_id');
-    let institucionId = leerFiltroId(filtros.institucion_id, 'institucion_id');
+  async guardarEvaluacionExterna(usuario, datos = {}) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
+    const periodo = abiertos[0] || (await this.resolverPeriodo());
+    const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+    const cuestionario = rows[0];
 
-    if (usuario.rol === ROLES.SUBSISTEMA) {
-      if (!usuario.subsistema_id) {
-        throw new AppError(403, 'La cuenta no está vinculada a un subsistema.', 'SIN_SUBSISTEMA');
-      }
-      subsistemaId = usuario.subsistema_id;
-      tipoControl = null;
-      controlDetalle = null;
-      region = null;
+    if (!cuestionario) {
+      throw new AppError(409, 'Primero acepte el aviso de privacidad.', 'SIN_CUESTIONARIO');
+    }
+    if (cuestionario.estado === 'CERRADO') {
+      throw new AppError(409, 'El cuestionario está cerrado.', 'CUESTIONARIO_CERRADO');
+    }
+    if (periodo.estado !== 'ABIERTO' && cuestionario.estado !== 'REABIERTO') {
+      throw new AppError(409, 'El periodo de evaluación no está abierto.', 'PERIODO_NO_ABIERTO');
     }
 
-    if (usuario.rol === ROLES.INSTITUCION) {
-      if (!usuario.institucion_id) {
-        throw new AppError(403, 'La cuenta no está vinculada a una institución.', 'SIN_INSTITUCION');
-      }
-      institucionId = usuario.institucion_id;
-      subsistemaId = usuario.subsistema_id;
-      tipoControl = null;
-      controlDetalle = null;
-      region = null;
-      municipio = null;
+    const participacion = parsearBooleano(datos.participacion_previa, 'participación previa');
+    const acreditaciones = parsearBooleano(datos.acreditaciones, 'acreditaciones');
+    let anio = null;
+    if (participacion) {
+      anio = exigirEntero(datos.anio_participacion, 'año de participación', {
+        min: 1950,
+        max: new Date().getFullYear()
+      });
     }
+    const especificacion = acreditaciones
+      ? exigirTexto(datos.especificacion_acreditacion, 'especificación de la acreditación', {
+          min: 10,
+          max: 1000
+        })
+      : null;
+    const comentarios = datos.comentarios
+      ? exigirTexto(datos.comentarios, 'comentarios', { min: 5, max: 2000 })
+      : null;
 
-    return { tipoControl, controlDetalle, region, municipio, subsistemaId, institucionId };
-  }
-
-  async obtenerDashboard(usuario, filtros = {}) {
-    const alcance = this.resolverAlcance(usuario, filtros);
-
-    const parametros = [
-      alcance.tipoControl,
-      alcance.tipoControl,
-      alcance.controlDetalle,
-      alcance.controlDetalle,
-      alcance.region,
-      alcance.region,
-      alcance.municipio,
-      alcance.municipio,
-      alcance.subsistemaId,
-      alcance.subsistemaId,
-      alcance.institucionId,
-      alcance.institucionId
-    ];
-
-    const [indicadoresResult, resumenResult, reactivosResult] = await Promise.all([
-      db.query(queries.OBTENER_INDICADORES_POR_MODULO, parametros),
-      db.query(queries.OBTENER_RESUMEN_DASHBOARD, parametros),
-      db.query(queries.CONTAR_REACTIVOS_ACTIVOS)
+    const { rows: externa } = await db.query(queries.UPSERT_EVALUACION_EXTERNA, [
+      cuestionario.id,
+      participacion === true,
+      anio,
+      acreditaciones === true,
+      especificacion,
+      comentarios
     ]);
 
-    const indicadoresModulos = indicadoresResult[0];
-    const resumenFila = resumenResult[0][0] || {};
-    const totalReactivos = reactivosResult[0][0]?.total || 0;
+    await bitacora.registrar({
+      usuarioId: usuario.id,
+      accion: 'EVALUACION_EXTERNA_GUARDADA',
+      entidad: 'evaluacion_externa',
+      entidadId: externa[0].id,
+      detalle: { cuestionario_id: cuestionario.id }
+    });
 
-    const esInstitucion = usuario.rol === ROLES.INSTITUCION;
-    const desgloseEntidades = [];
-    const comparativoEntidades = [];
+    return { mensaje: 'Información de evaluación externa guardada.', evaluacion_externa: externa[0] };
+  }
 
-    if (!esInstitucion) {
-      const [desglose] = await db.query(queries.OBTENER_DESGLOSE_ENTIDADES, [
-        alcance.tipoControl,
-        alcance.tipoControl,
-        alcance.controlDetalle,
-        alcance.controlDetalle,
-        alcance.subsistemaId,
-        alcance.subsistemaId,
-        alcance.municipio,
-        alcance.municipio,
-        alcance.institucionId,
-        alcance.institucionId,
-        alcance.region,
-        alcance.region
-      ]);
-      desgloseEntidades.push(...desglose);
+  async cerrarCuestionario(usuario) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
+    const periodo = abiertos[0] || (await this.resolverPeriodo());
+    const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+    const cuestionario = rows[0];
 
-      const [comparativo] = await db.query(queries.OBTENER_COMPARATIVO_POR_ENTIDAD, [
-        alcance.subsistemaId,
-        alcance.subsistemaId,
-        alcance.institucionId,
-        alcance.institucionId
-      ]);
-
-      const entidadesMap = new Map();
-      comparativo.forEach((fila) => {
-        if (!entidadesMap.has(fila.institucion_id)) {
-          entidadesMap.set(fila.institucion_id, {
-            institucion_id: fila.institucion_id,
-            facultad_institucion: fila.facultad_institucion,
-            modulos: {}
-          });
-        }
-        entidadesMap.get(fila.institucion_id).modulos[fila.modulo_id] = fila.promedio;
-      });
-      comparativoEntidades.push(...entidadesMap.values());
+    if (!cuestionario) {
+      throw new AppError(404, 'No hay cuestionario iniciado.', 'SIN_CUESTIONARIO');
+    }
+    if (cuestionario.estado === 'CERRADO') {
+      throw new AppError(409, 'El cuestionario ya está cerrado.', 'CUESTIONARIO_CERRADO');
+    }
+    if (!cuestionario.aviso_aceptado_en) {
+      throw new AppError(409, 'Debe aceptar el aviso de privacidad.', 'AVISO_NO_ACEPTADO');
     }
 
-    const totalInstituciones = esInstitucion ? 1 : desgloseEntidades.length;
-    const totalRespuestas = Number(resumenFila.total_respuestas || 0);
-    const institucionesEvaluadas = Number(resumenFila.instituciones_evaluadas || 0);
-    const avanceGlobal =
-      totalInstituciones > 0 && totalReactivos > 0
-        ? Math.round((totalRespuestas / (totalInstituciones * totalReactivos)) * 100)
-        : 0;
+    const [{ rows: conteo }, { rows: total }] = await Promise.all([
+      db.query(queries.CONTAR_RESPUESTAS, [cuestionario.id]),
+      db.query(queries.TOTAL_PREGUNTAS)
+    ]);
+    const respondidas = conteo[0].respondidas;
+    const totalReactivos = total[0].total;
+
+    if (respondidas < totalReactivos) {
+      throw new AppError(
+        400,
+        `No es posible cerrar: faltan ${totalReactivos - respondidas} de ${totalReactivos} reactivos por responder.`,
+        'CUESTIONARIO_INCOMPLETO'
+      );
+    }
+
+    const { rows: cerrado } = await db.query(queries.CERRAR_CUESTIONARIO, [cuestionario.id]);
+    await bitacora.registrar({
+      usuarioId: usuario.id,
+      accion: 'CUESTIONARIO_CERRADO',
+      entidad: 'cuestionarios',
+      entidadId: cuestionario.id,
+      detalle: { periodo: periodo.nombre, respondidas }
+    });
 
     return {
-      resumen: {
-        promedio_global: resumenFila.promedio_global ?? null,
-        total_respuestas: totalRespuestas,
-        instituciones_evaluadas: institucionesEvaluadas,
-        total_instituciones: totalInstituciones,
-        total_reactivos: totalReactivos,
-        avance_global: Math.min(avanceGlobal, 100)
-      },
-      alcance,
-      indicadoresModulos,
-      desgloseEntidades,
-      comparativoEntidades
+      mensaje:
+        'Evaluación cerrada correctamente. A partir de este momento el cuestionario es inmutable; para modificarlo deberá solicitar una reapertura.',
+      cuestionario: cerrado[0]
     };
+  }
+
+  async solicitarReapertura(usuario, { motivo }) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const texto = exigirTexto(motivo, 'motivo de reapertura', { min: 15, max: 1000 });
+
+    const { rows } = await db.query(queries.CUESTIONARIO_CERRADO_MAS_RECIENTE, [institucion.id]);
+    const cuestionario = rows[0];
+    if (!cuestionario) {
+      throw new AppError(404, 'No hay un cuestionario cerrado para reabrir.', 'SIN_CUESTIONARIO_CERRADO');
+    }
+
+    const { rows: pendiente } = await db.query(queries.REAPERTURA_PENDIENTE, [cuestionario.id]);
+    if (pendiente.length > 0) {
+      throw new AppError(409, 'Ya existe una solicitud de reapertura pendiente.', 'REAPERTURA_PENDIENTE');
+    }
+
+    const { rows: actualizado } = await db.query(queries.SOLICITAR_REAPERTURA, [cuestionario.id, texto]);
+    await bitacora.registrar({
+      usuarioId: usuario.id,
+      accion: 'REAPERTURA_SOLICITADA',
+      entidad: 'cuestionarios',
+      entidadId: cuestionario.id,
+      detalle: { periodo: cuestionario.periodo_nombre, motivo: texto }
+    });
+
+    return {
+      mensaje: 'Solicitud de reapertura enviada a la SEV. Recibirá una notificación por correo.',
+      cuestionario: actualizado[0]
+    };
+  }
+
+  async resultados(usuario, periodoId) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const periodo = await this.resolverPeriodo(periodoId);
+    const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+    const cuestionario = rows[0];
+
+    if (!cuestionario) {
+      return {
+        institucion,
+        periodo,
+        cuestionario: null,
+        resultados: [],
+        respuestas: [],
+        evaluacion_externa: null,
+        historico: []
+      };
+    }
+
+    const [{ rows: resultados }, { rows: respuestas }, { rows: externa }, { rows: historico }] =
+      await Promise.all([
+        db.query(queries.RESULTADOS_POR_RUBRO, [cuestionario.id]),
+        db.query(queries.RESPUESTAS_DETALLE, [cuestionario.id]),
+        db.query(queries.EVALUACION_EXTERNA, [cuestionario.id]),
+        db.query(queries.HISTORICO_INSTITUCION, [institucion.id])
+      ]);
+
+    return {
+      institucion,
+      periodo,
+      cuestionario,
+      resultados,
+      respuestas,
+      evaluacion_externa: externa[0] || null,
+      historico
+    };
+  }
+
+  async historico(usuario) {
+    const institucion = await this.perfilInstitucion(usuario);
+    const [{ rows: periodos }, { rows: historico }] = await Promise.all([
+      db.query(queries.PERIODOS_CON_CUESTIONARIO, [institucion.id]),
+      db.query(queries.HISTORICO_INSTITUCION, [institucion.id])
+    ]);
+    return { institucion, periodos, historico };
   }
 }
 
