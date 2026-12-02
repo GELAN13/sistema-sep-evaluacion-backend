@@ -1,96 +1,79 @@
-# Sistema de Evaluación Institucional - Backend (SEV Veracruz)
+# Sistema de Evaluación Institucional · Backend (SEV Veracruz)
 
-Servidor API REST para la plataforma institucional de evaluación y seguimiento educativo de la **Secretaría de Educación de Veracruz (SEV)**. Desarrollado con Node.js, Express y MySQL.
-
----
+API REST del Sistema de Evaluación Diagnóstica para Instituciones de Educación Superior de
+la Secretaría de Educación de Veracruz. Construida con **Node.js, Express y PostgreSQL 17**,
+con documentos de validación almacenados en **MinIO**.
 
 ## Requisitos
 
-- **Node.js** v18+ (recomendado LTS)
-- **MySQL** 8.0+ o contenedor Docker con MySQL
-- **npm** o gestor de paquetes compatible
+- Node.js 20 o superior
+- PostgreSQL 17 (`C:\Program Files\PostgreSQL\17`)
+- MinIO (`C:\Users\serviciosg3\Desktop\MinIO`)
+- npm
 
----
+## Puesta en marcha
 
-## Puesta en marcha rápida
+La guía completa está en **[GUIA-ARRANQUE.md](GUIA-ARRANQUE.md)**. Resumen:
 
-### 1. Clonar el repositorio
-```bash
-git clone https://github.com/GELAN13/sistema-sep-evaluacion-backend.git
-cd sistema-sep-evaluacion-backend
+```powershell
+cd C:\Users\serviciosg3\sistema-sep-evaluacion-backend
+npm.cmd install
+npm.cmd run db:setup      # crea la base y carga datos de demostración
+npm.cmd run minio:setup   # crea el bucket privado de documentos
+npm.cmd run dev
 ```
 
-### 2. Configurar variables de entorno
-Copia el archivo `.env.example` como `.env` y ajusta las credenciales de tu base de datos:
-```bash
-cp .env.example .env
-```
-Ejemplo de configuración:
-```ini
-PORT=4000
-NODE_ENV=development
+En otra terminal, desde el frontend:
 
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=secret
-DB_NAME=sistema_sep_evaluacion
-DB_CONNECTION_LIMIT=10
-
-JWT_SECRET=tu_clave_secreta_super_segura_de_al_menos_32_caracteres
-JWT_EXPIRES_IN=8h
-
-CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
+```powershell
+cd C:\Users\serviciosg3\sistema-sep-evaluacion-frontend
+npm.cmd install
+npm.cmd run dev
 ```
 
-### 3. Instalar dependencias
-```bash
-npm install
+O simplemente ejecuta `iniciar-sistema.bat` (después de la instalación inicial con
+`instalar-sistema.bat`).
+
+## Servicios
+
+| Servicio | URL |
+|---|---|
+| API | <http://localhost:4000> |
+| Salud | <http://localhost:4000/api/health> |
+| Frontend | <http://localhost:5173> |
+| MinIO Consola | <http://127.0.0.1:9001> |
+
+## Arquitectura
+
+```text
+src/
+├── config/       Entorno, PostgreSQL, MinIO, constantes
+├── routes/       Definición de endpoints y permisos
+├── controllers/  Entrada/salida HTTP
+├── services/     Reglas de negocio, correo, documentos, reportes
+├── queries/      SQL parametrizado
+├── middlewares/  Autenticación, errores, límites, carga de archivos
+└── utils/        Validaciones, códigos y utilidades
 ```
 
-### 4. Restaurar la base de datos
-Importa el dump oficial con los datos de Veracruz:
-```bash
-# Vía MySQL CLI:
-mysql -u root -p sistema_sep_evaluacion < database/sistema_sep_evaluacion.dump
+## Roles
 
-# O si utilizas Docker (ejemplo contenedor sep-equipo):
-docker exec -i sep-equipo mysql -u root -psecret sistema_sep_evaluacion < database/sistema_sep_evaluacion.dump
-```
-*(También se incluye el script completo en `database.sql` si prefieres inicializar desde cero).*
+- `ROL_PRINCIPAL`: administración general, periodos, instrumento, usuarios y bitácora.
+- `ADMIN_ACCESOS`: aprobación/rechazo de solicitudes y reaperturas.
+- `CONSULTA`: consulta de indicadores y exportación XLSX.
+- `SUBSISTEMA`: tablero de su universidad o subsistema.
+- `INSTITUCION`: panel de autoridad educativa, cuestionario y resultados.
 
-### 5. Iniciar el servidor
-```bash
-# Modo desarrollo con recarga automática:
-npm run dev
+## Prueba de integración
 
-# O modo producción:
-npm start
+Con PostgreSQL, MinIO y el backend activos:
 
-# O en Windows, doble clic en:
-iniciar-sistema.bat
+```powershell
+node scripts\prueba-integracion.js
 ```
 
----
+## Documentación
 
-## Cuentas de demostración (Veracruz)
-
-Contraseña de todas las cuentas: `123456`
-
-| Rol | Correo | Entidad / Ámbito |
-| :--- | :--- | :--- |
-| **Autoridad SEV** | `admin@sev.gob.mx` | Dirección General de Educación Universitaria - SEV |
-| **Subsistema / Universidad** | `rectoria@uv.mx` | Universidad Veracruzana |
-| **Facultad / Plantel** | `fca@uv.mx` | Facultad de Contaduría y Administración (Xalapa) |
-| **Universidad Particular RVOE** | `rectoria@ucc.mx` | Universidad Cristóbal Colón |
-
----
-
-## Características de la API
-
-- **Autenticación JWT y control de acceso por roles (RBAC)**.
-- **Filtros oficiales para la SEV**:
-  - Instituciones Públicas (Estatales y Federales).
-  - Universidades Privadas con RVOE (SEV Estatal / SEP Federal).
-  - Regiones y Municipios del Estado de Veracruz.
-- **Cálculo automatizado de KPIs e índices** en los 6 ejes estratégicos.
+- [GUIA-ARRANQUE.md](GUIA-ARRANQUE.md): instalación, arranque, correo, MinIO, respaldos.
+- [LEEME.md](LEEME.md): resumen rápido y cuentas de demostración.
+- [docs/MANUAL-USUARIO.md](docs/MANUAL-USUARIO.md): manual por rol.

@@ -320,8 +320,7 @@ class EvaluacionService {
 
   async guardarEvaluacionExterna(usuario, datos = {}) {
     const institucion = await this.perfilInstitucion(usuario);
-    const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
-    const periodo = abiertos[0] || (await this.resolverPeriodo());
+    const periodo = await this.resolverPeriodo(datos.periodo_id);
     const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
     const cuestionario = rows[0];
 
@@ -374,10 +373,9 @@ class EvaluacionService {
     return { mensaje: 'Información de evaluación externa guardada.', evaluacion_externa: externa[0] };
   }
 
-  async cerrarCuestionario(usuario) {
+  async cerrarCuestionario(usuario, periodoId) {
     const institucion = await this.perfilInstitucion(usuario);
-    const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
-    const periodo = abiertos[0] || (await this.resolverPeriodo());
+    const periodo = await this.resolverPeriodo(periodoId);
     const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
     const cuestionario = rows[0];
 
@@ -422,12 +420,30 @@ class EvaluacionService {
     };
   }
 
-  async solicitarReapertura(usuario, { motivo }) {
+  async solicitarReapertura(usuario, { motivo, periodo_id: periodoId }) {
     const institucion = await this.perfilInstitucion(usuario);
     const texto = exigirTexto(motivo, 'motivo de reapertura', { min: 15, max: 1000 });
 
-    const { rows } = await db.query(queries.CUESTIONARIO_CERRADO_MAS_RECIENTE, [institucion.id]);
-    const cuestionario = rows[0];
+    let cuestionario;
+    if (periodoId) {
+      const periodo = await this.resolverPeriodo(periodoId);
+      const { rows } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+      cuestionario = rows[0];
+      if (!cuestionario) {
+        throw new AppError(404, 'No hay un cuestionario para el periodo seleccionado.', 'SIN_CUESTIONARIO');
+      }
+      if (cuestionario.estado !== 'CERRADO') {
+        throw new AppError(
+          409,
+          'Solo puede solicitar la reapertura de un cuestionario cerrado.',
+          'CUESTIONARIO_NO_CERRADO'
+        );
+      }
+    } else {
+      const { rows } = await db.query(queries.CUESTIONARIO_CERRADO_MAS_RECIENTE, [institucion.id]);
+      cuestionario = rows[0];
+    }
+
     if (!cuestionario) {
       throw new AppError(404, 'No hay un cuestionario cerrado para reabrir.', 'SIN_CUESTIONARIO_CERRADO');
     }

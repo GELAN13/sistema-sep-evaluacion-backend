@@ -6,8 +6,15 @@ let transporte = null;
 let inicializando = null;
 
 const crearTransporte = async () => {
+  const opcionesComunes = {
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000
+  };
+
   if (env.mail.mode === 'smtp') {
     return nodemailer.createTransport({
+      ...opcionesComunes,
       host: env.mail.host,
       port: env.mail.port,
       secure: env.mail.secure,
@@ -19,6 +26,7 @@ const crearTransporte = async () => {
     const cuenta = await nodemailer.createTestAccount();
     console.log(`[CORREO] Cuenta Ethereal creada: ${cuenta.user}`);
     return nodemailer.createTransport({
+      ...opcionesComunes,
       host: cuenta.smtp.host,
       port: cuenta.smtp.port,
       secure: cuenta.smtp.secure,
@@ -61,6 +69,7 @@ const enviar = async ({ destinatario, asunto, html, texto }) => {
   const cuerpoTexto = texto || html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   let estado = 'SIMULADO';
   let error = null;
+  let previewUrl = null;
 
   try {
     if (env.mail.mode === 'console') {
@@ -79,7 +88,8 @@ const enviar = async ({ destinatario, asunto, html, texto }) => {
       });
       estado = 'ENVIADO';
       if (env.mail.mode === 'ethereal') {
-        console.log(`[CORREO] Previsualización: ${nodemailer.getTestMessageUrl(info)}`);
+        previewUrl = nodemailer.getTestMessageUrl(info) || null;
+        console.log(`[CORREO] Previsualización: ${previewUrl}`);
       }
     }
   } catch (err) {
@@ -89,7 +99,7 @@ const enviar = async ({ destinatario, asunto, html, texto }) => {
   }
 
   await guardarRegistro({ destinatario, asunto, cuerpo: cuerpoTexto, estado, error });
-  return { estado, error };
+  return { estado, error, previewUrl };
 };
 
 const plantilla = (titulo, contenido, pie = '') => `

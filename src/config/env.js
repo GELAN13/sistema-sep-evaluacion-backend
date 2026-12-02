@@ -30,6 +30,19 @@ const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
 const raiz = path.resolve(__dirname, '../..');
 const uploadDir = path.resolve(raiz, process.env.UPLOAD_DIR || 'uploads/validaciones');
 
+const modosCorreoValidos = ['console', 'ethereal', 'smtp'];
+const mailMode = (process.env.MAIL_MODE || 'console').toLowerCase();
+if (!modosCorreoValidos.includes(mailMode)) {
+  throw new Error(
+    `MAIL_MODE inválido: "${process.env.MAIL_MODE}". Use console, ethereal o smtp en backend/.env.`
+  );
+}
+if (mailMode === 'smtp' && !process.env.SMTP_HOST) {
+  throw new Error(
+    'MAIL_MODE=smtp requiere SMTP_HOST, SMTP_PORT, SMTP_USER y SMTP_PASS en backend/.env.'
+  );
+}
+
 const env = {
   nodeEnv,
   esProduccion: nodeEnv === 'production',
@@ -51,8 +64,17 @@ const env = {
   appUrl: process.env.APP_URL || 'http://localhost:5173',
   uploadDir,
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 8,
+  minio: {
+    endPoint: process.env.MINIO_ENDPOINT || '127.0.0.1',
+    port: Number(process.env.MINIO_PORT) || 9000,
+    useSSL: String(process.env.MINIO_USE_SSL || 'false') === 'true',
+    accessKey: process.env.MINIO_ACCESS_KEY || 'minioadmin',
+    secretKey: process.env.MINIO_SECRET_KEY || 'minioadmin',
+    bucket: process.env.MINIO_BUCKET || 'sistema-sep-documentos',
+    region: process.env.MINIO_REGION || 'us-east-1'
+  },
   mail: {
-    mode: (process.env.MAIL_MODE || 'console').toLowerCase(),
+    mode: mailMode,
     from: process.env.MAIL_FROM || 'Sistema de Evaluación SEV <no-responder@sev.gob.mx>',
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT) || 587,

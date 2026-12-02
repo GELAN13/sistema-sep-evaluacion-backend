@@ -1,13 +1,11 @@
-const fs = require('fs');
-const path = require('path');
 const bcrypt = require('bcryptjs');
 
 const db = require('../config/db');
-const env = require('../config/env');
 const queries = require('../queries/solicitudesQueries');
 const catalogosQueries = require('../queries/catalogosQueries');
 const mail = require('./mailService');
 const bitacora = require('./bitacoraService');
+const documentos = require('./documentosService');
 const { AppError } = require('../utils/AppError');
 const {
   exigirTexto,
@@ -19,11 +17,6 @@ const {
   parsearTextoFiltro
 } = require('../utils/validators');
 const { generarPasswordTemporal, generarFolio } = require('../utils/codigos');
-
-const borrarArchivo = (archivo) => {
-  if (!archivo?.path) return;
-  fs.promises.unlink(archivo.path).catch(() => {});
-};
 
 const filtro = (valor, campo, max = 100) => {
   if (Array.isArray(valor)) {
@@ -38,6 +31,8 @@ class SolicitudesService {
    * contraseña: genera una solicitud que el administrador de accesos revisa.
    */
   async registrar(datos = {}, archivo) {
+    let claveDocumento = null;
+
     try {
       if (!archivo) {
         throw new AppError(
@@ -110,6 +105,15 @@ class SolicitudesService {
       const { rows: consecutivo } = await db.query(queries.SIGUIENTE_FOLIO);
       const folio = generarFolio(consecutivo[0].consecutivo);
 
+      // El documento de validación se resguarda en MinIO (bucket privado).
+      const subido = await documentos.subir({
+        buffer: archivo.buffer,
+        mime: archivo.mimetype,
+        nombreOriginal: archivo.originalname,
+        folio
+      });
+      claveDocumento = subido.clave;
+
       const { rows } = await db.query(queries.INSERTAR, [
         folio,
         nombre,
@@ -120,7 +124,7 @@ class SolicitudesService {
         telefono,
         subsistemaId,
         institucionId,
-        path.basename(archivo.filename),
+        claveDocumento,
         archivo.originalname.slice(0, 255),
         archivo.mimetype || null
       ]);
@@ -162,7 +166,9 @@ class SolicitudesService {
         }
       };
     } catch (error) {
-      borrarArchivo(archivo);
+      if (claveDocumento) {
+        await documentos.eliminar(claveDocumento);
+      }
       throw error;
     }
   }
@@ -239,17 +245,20 @@ class SolicitudesService {
     return rows[0];
   }
 
-  rutaDocumento(solicitud) {
-    const archivo = path.basename(solicitud.documento_archivo || '');
-    const ruta = path.join(env.uploadDir, archivo);
-    if (!archivo || !fs.existsSync(ruta)) {
+  async abrirDocumento(solicitud) {
+    const clave = solicitud.documento_archivo;
+    if (!clave) {
       throw new AppError(
         404,
-        'El documento de validación ya no está disponible en el servidor.',
+        'La solicitud no tiene un documento de validación asociado.',
         'DOCUMENTO_NO_ENCONTRADO'
       );
     }
-    return { ruta, nombre: solicitud.documento_nombre || archivo, mime: solicitud.documento_mime };
+    return documentos.abrir({
+      clave,
+      nombre: solicitud.documento_nombre,
+      mime: solicitud.documento_mime
+    });
   }
 
   async aprobar(id, adminId) {

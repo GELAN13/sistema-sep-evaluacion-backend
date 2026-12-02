@@ -4,6 +4,7 @@ const helmet = require('helmet');
 
 const env = require('./config/env');
 const db = require('./config/db');
+const minio = require('./config/minio');
 const routes = require('./routes');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { apiLimiter } = require('./middlewares/rateLimiters');
@@ -58,10 +59,20 @@ if (!env.esProduccion) {
 
 app.get('/api/health', asyncHandler(async (req, res) => {
   const { rows } = await db.query('SELECT 1 AS ok');
+
+  let almacenamiento = 'desconectado';
+  try {
+    await minio.estado();
+    almacenamiento = 'conectado';
+  } catch (error) {
+    almacenamiento = 'desconectado';
+  }
+
   res.json({
     estado: 'ok',
     servicio: 'Sistema de Evaluación Institucional SEP',
     base_datos: rows[0].ok === 1 ? 'conectada' : 'sin conexión',
+    almacenamiento,
     timestamp: new Date().toISOString()
   });
 }));

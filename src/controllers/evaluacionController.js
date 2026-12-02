@@ -24,7 +24,7 @@ exports.guardarExterna = async (req, res) => {
 };
 
 exports.cerrar = async (req, res) => {
-  const resultado = await evaluacionService.cerrarCuestionario(req.usuario);
+  const resultado = await evaluacionService.cerrarCuestionario(req.usuario, req.body?.periodo_id);
   res.json(resultado);
 };
 

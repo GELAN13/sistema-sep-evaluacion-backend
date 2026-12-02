@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const { RUBROS_BASE, ESCALA } = require('../src/config/constants');
+const documentos = require('../src/services/documentosService');
 
 const RUTA_DUMP = path.resolve(__dirname, '../database/dump-extraido.json');
 const RUTA_UPLOADS = path.resolve(__dirname, '../uploads/validaciones');
@@ -184,8 +185,50 @@ const sembrar = async (cliente) => {
     INSTITUCION: 'Responsable institucional'
   };
 
+  // El respaldo original guardaba el nombre del área en lugar del nombre de la
+  // persona. Para la demostración se usan nombres de responsables verosímiles,
+  // de modo que el panel muestre "Dra. Nombre Apellido" y su institución.
+  const personasDemo = {
+    'admin@sev.gob.mx': {
+      nombre: 'Ricardo Alberto Méndez Fuentes',
+      titulo: 'Dr.',
+      cargo: 'Director General de Evaluación'
+    },
+    'admin@sep.gob.mx': {
+      nombre: 'Patricia Elena Castillo Romero',
+      titulo: 'Mtra.',
+      cargo: 'Directora de Evaluación Institucional'
+    },
+    'fca@uv.mx': {
+      nombre: 'Laura Patricia Hernández Cruz',
+      titulo: 'Dra.',
+      cargo: 'Directora de la Facultad de Contaduría y Administración'
+    },
+    'ingenieria@uv.mx': {
+      nombre: 'Jorge Alberto Martínez Ruiz',
+      titulo: 'Dr.',
+      cargo: 'Director de la Facultad de Ingeniería'
+    },
+    'sistemas@xalapa.tecnm.mx': {
+      nombre: 'María Fernanda López Sánchez',
+      titulo: 'Mtra.',
+      cargo: 'Jefa del Departamento de Sistemas Computacionales'
+    },
+    'rectoria@uv.mx': {
+      nombre: 'Martín Gerardo Aguilar Ramírez',
+      titulo: 'Dr.',
+      cargo: 'Rector de la Universidad Veracruzana'
+    },
+    'rectoria@ucc.mx': {
+      nombre: 'Claudia Ivonne Pérez Domínguez',
+      titulo: 'Dra.',
+      cargo: 'Rectora de la Universidad Cristóbal Colón'
+    }
+  };
+
   for (const fila of dump.usuarios) {
     const [id, nombre, email, hash, rol, subsistemaId, institucionId, activo, ultimoAcceso, creado] = fila;
+    const persona = personasDemo[email];
     await cliente.query(
       `INSERT INTO usuarios
         (id, nombre_completo, titulo, cargo, numero_empleado, telefono, email, password_hash, rol,
@@ -193,9 +236,9 @@ const sembrar = async (cliente) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [
         Number(id),
-        nombre,
-        tituloPorRol[rol] || 'Lic.',
-        cargoPorRol[rol] || 'Responsable',
+        persona?.nombre || nombre,
+        persona?.titulo || tituloPorRol[rol] || 'Lic.',
+        persona?.cargo || cargoPorRol[rol] || 'Responsable',
         `EMP-${String(id).padStart(4, '0')}`,
         '228 000 0000',
         email,
@@ -214,18 +257,18 @@ const sembrar = async (cliente) => {
   // Usuarios nuevos para los dos roles de la SEV y demostración
   const usuariosExtra = [
     [
-      'Administración de Accesos Institucionales - SEV',
+      'Gabriela Ortiz Mendoza',
       'Lic.',
-      'Administración de accesos institucionales',
+      'Administradora de accesos institucionales',
       'accesos@sev.gob.mx',
       'ADMIN_ACCESOS',
       null,
       null
     ],
     [
-      'Dirección de Análisis y Consulta Gerencial - SEV',
+      'Rocío del Carmen Salazar Vega',
       'Mtra.',
-      'Consulta gerencial',
+      'Analista de consulta gerencial',
       'consulta@sev.gob.mx',
       'CONSULTA',
       null,
@@ -304,6 +347,11 @@ const sembrar = async (cliente) => {
   }
 
   for (const [institucionId, respuestasViejas] of porInstitucion.entries()) {
+    // La Facultad de Contaduría y Administración (institución 1) se deja sin
+    // cuestionario en el periodo vigente para poder demostrar el flujo
+    // completo: aviso de privacidad, captura, cierre y resultados.
+    if (institucionId === 1) continue;
+
     const usuario = institucionUsuario.get(institucionId);
     const persona = usuario?.nombre_completo || 'Responsable institucional';
     const cargo = usuario?.cargo || 'Responsable institucional';
@@ -434,6 +482,22 @@ const sembrar = async (cliente) => {
     ]);
     const folio = `SOL-2026-${String(consecutivo).padStart(4, '0')}`;
     consecutivo += 1;
+
+    // El documento de ejemplo se resguarda en MinIO; si el servicio no está
+    // activo se conserva la referencia al archivo local como respaldo.
+    let claveDocumento = solicitud.archivo;
+    try {
+      const subido = await documentos.subir({
+        buffer: fs.readFileSync(archivo),
+        mime: 'application/pdf',
+        nombreOriginal: solicitud.archivo,
+        folio
+      });
+      claveDocumento = subido.clave;
+    } catch (error) {
+      console.warn(`[MinIO] No se pudo subir ${solicitud.archivo}: ${error.message}`);
+    }
+
     await cliente.query(
       `INSERT INTO solicitudes_acceso
         (folio, nombre_completo, titulo, cargo, numero_empleado, email, telefono,
@@ -449,7 +513,7 @@ const sembrar = async (cliente) => {
         solicitud.telefono,
         solicitud.subsistema,
         solicitud.institucion,
-        solicitud.archivo,
+        claveDocumento,
         `validacion-${solicitud.archivo}`
       ]
     );

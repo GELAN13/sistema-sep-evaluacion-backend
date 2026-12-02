@@ -1,11 +1,6 @@
-const fs = require('fs');
-const path = require('path');
 const multer = require('multer');
 const env = require('../config/env');
 const { AppError } = require('../utils/AppError');
-const { nombreSeguroArchivo } = require('../utils/codigos');
-
-fs.mkdirSync(env.uploadDir, { recursive: true });
 
 const TIPOS_PERMITIDOS = new Set([
   'application/pdf',
@@ -14,14 +9,9 @@ const TIPOS_PERMITIDOS = new Set([
   'image/webp'
 ]);
 
-const almacenamiento = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, env.uploadDir),
-  filename: (req, file, cb) => {
-    const extension = path.extname(nombreSeguroArchivo(file.originalname)).toLowerCase() || '.pdf';
-    const base = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    cb(null, `${base}${extension}`);
-  }
-});
+// El archivo se mantiene en memoria y se sube a MinIO después de validar los
+// datos de la solicitud. Así no se escriben documentos en el disco local.
+const almacenamiento = multer.memoryStorage();
 
 const filtroArchivo = (req, file, cb) => {
   if (!TIPOS_PERMITIDOS.has(file.mimetype)) {

@@ -1,6 +1,7 @@
 const app = require('./app');
 const env = require('./config/env');
 const db = require('./config/db');
+const minio = require('./config/minio');
 
 let servidor;
 
@@ -13,6 +14,19 @@ const iniciar = async () => {
     console.error(`     Verifique que el servicio esté activo en el puerto ${env.db.port}.`);
     console.error(`     Detalle: ${error.message}`);
     process.exit(1);
+  }
+
+  try {
+    await minio.asegurarBucket();
+    console.log(
+      `[MinIO] Conectado a ${env.minio.endPoint}:${env.minio.port}, bucket "${env.minio.bucket}".`
+    );
+  } catch (error) {
+    console.warn(
+      `[MinIO] Almacenamiento no disponible en ${env.minio.endPoint}:${env.minio.port}.`
+    );
+    console.warn(`        Detalle: ${error.message}`);
+    console.warn('        Los documentos de validación no podrán subirse hasta restablecerlo.');
   }
 
   servidor = app.listen(env.port, () => {

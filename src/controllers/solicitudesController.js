@@ -22,13 +22,24 @@ exports.detalle = async (req, res) => {
 
 exports.documento = async (req, res) => {
   const solicitud = await solicitudesService.obtenerPorId(req.params.id);
-  const { ruta, nombre, mime } = solicitudesService.rutaDocumento(solicitud);
+  const { flujo, tamano, nombre, mime } = await solicitudesService.abrirDocumento(solicitud);
+
   res.setHeader('Content-Type', mime || 'application/octet-stream');
   res.setHeader(
     'Content-Disposition',
     `inline; filename="${encodeURIComponent(nombre).replace(/['"]/g, '')}"`
   );
-  res.sendFile(ruta);
+  if (tamano) res.setHeader('Content-Length', tamano);
+
+  flujo.on('error', (error) => {
+    console.error('[Documento] Error al transmitir el archivo:', error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ mensaje: 'No fue posible descargar el documento.' });
+    } else {
+      res.destroy(error);
+    }
+  });
+  flujo.pipe(res);
 };
 
 exports.aprobar = async (req, res) => {
