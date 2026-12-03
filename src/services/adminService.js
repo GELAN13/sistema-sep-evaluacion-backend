@@ -37,32 +37,28 @@ class AdminService {
 
     const condiciones = [];
     const parametros = [];
-    let i = 1;
 
     if (rol) {
       if (!ROLES_VALIDOS.includes(rol)) {
         throw new AppError(400, 'El rol del filtro no es válido.', 'FILTRO_INVALIDO');
       }
-      condiciones.push(`u.rol = $${i}`);
+      condiciones.push('u.rol = ?');
       parametros.push(rol);
-      i += 1;
     }
     if (subsistemaId) {
-      condiciones.push(`u.subsistema_id = $${i}`);
+      condiciones.push('u.subsistema_id = ?');
       parametros.push(subsistemaId);
-      i += 1;
     }
     if (institucionId) {
-      condiciones.push(`u.institucion_id = $${i}`);
+      condiciones.push('u.institucion_id = ?');
       parametros.push(institucionId);
-      i += 1;
     }
     if (busqueda) {
       condiciones.push(
-        `(u.nombre_completo ILIKE $${i} OR u.email ILIKE $${i} OR i.nombre ILIKE $${i} OR s.nombre ILIKE $${i})`
+        '(u.nombre_completo LIKE ? OR u.email LIKE ? OR i.nombre LIKE ? OR s.nombre LIKE ?)'
       );
-      parametros.push(`%${busqueda.replace(/[%_]/g, '')}%`);
-      i += 1;
+      const patron = `%${busqueda.replace(/[%_]/g, '')}%`;
+      parametros.push(patron, patron, patron, patron);
     }
 
     const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : '';
@@ -99,7 +95,7 @@ class AdminService {
         throw new AppError(400, 'Seleccione la institución del usuario.', 'INSTITUCION_REQUERIDA');
       }
       const { rows } = await db.query(
-        'SELECT subsistema_id FROM instituciones WHERE id = $1',
+        'SELECT subsistema_id FROM instituciones WHERE id = ?',
         [institucionId]
       );
       if (rows.length === 0) {
@@ -120,7 +116,7 @@ class AdminService {
     const passwordTemporal = generarPasswordTemporal(12);
     const hash = await bcrypt.hash(passwordTemporal, 10);
 
-    const { rows } = await db.query(adminQueries.INSERTAR_USUARIO, [
+    const insertado = await db.query(adminQueries.INSERTAR_USUARIO, [
       nombre,
       titulo,
       cargo,
@@ -132,9 +128,14 @@ class AdminService {
       subsistemaId,
       institucionId
     ]);
+    const { rows: creado } = await db.query(
+      'SELECT id, nombre_completo, email, rol, activo FROM usuarios WHERE id = ?',
+      [insertado.insertId]
+    );
+    const usuario = creado[0];
 
     const correo = await mail.correoRestablecimiento({
-      usuario: { ...rows[0], titulo },
+      usuario: { ...usuario, titulo },
       password: passwordTemporal
     });
 
@@ -142,12 +143,12 @@ class AdminService {
       usuarioId: adminId,
       accion: 'USUARIO_CREADO',
       entidad: 'usuarios',
-      entidadId: rows[0].id,
+      entidadId: usuario.id,
       detalle: { email, rol }
     });
 
     return {
-      usuario: rows[0],
+      usuario,
       correo,
       password_temporal: correo.estado === 'ERROR' ? passwordTemporal : undefined
     };
@@ -169,7 +170,7 @@ class AdminService {
     }
     if (rows[0].rol === ROLES.PRINCIPAL && !estado) {
       const { rows: principales } = await db.query(
-        `SELECT COUNT(*)::int AS total FROM usuarios
+        `SELECT CAST(COUNT(*) AS SIGNED) AS total FROM usuarios
          WHERE rol = 'ROL_PRINCIPAL' AND activo = TRUE`
       );
       if (principales[0].total <= 1) {
@@ -181,7 +182,11 @@ class AdminService {
       }
     }
 
-    const { rows: actualizado } = await db.query(adminQueries.CAMBIAR_ESTADO, [usuarioId, estado]);
+    await db.query(adminQueries.CAMBIAR_ESTADO, [estado, usuarioId]);
+    const { rows: actualizado } = await db.query(
+      'SELECT id, activo FROM usuarios WHERE id = ?',
+      [usuarioId]
+    );
     await bitacora.registrar({
       usuarioId: adminId,
       accion: estado ? 'USUARIO_ACTIVADO' : 'USUARIO_DESACTIVADO',
@@ -244,8 +249,8 @@ class AdminService {
     const id = exigirEntero(cuestionarioId, 'cuestionario', { min: 1 });
 
     const contexto = await db.transaccion(async (cliente) => {
-      const { rows } = await cliente.query(periodosQueries.AUTORIZAR_REAPERTURA, [id, adminId]);
-      if (rows.length === 0) {
+      const actualizacion = await cliente.query(periodosQueries.AUTORIZAR_REAPERTURA, [adminId, id]);
+      if (actualizacion.affectedRows === 0) {
         throw new AppError(
           404,
           'No hay una solicitud de reapertura pendiente para ese cuestionario.',
@@ -263,13 +268,13 @@ class AdminService {
          JOIN instituciones i ON i.id = c.institucion_id
          JOIN periodos per ON per.id = c.periodo_id
          LEFT JOIN usuarios u ON u.id = c.usuario_id
-         WHERE c.id = $1`,
+         WHERE c.id = ?`,
         [id]
       );
 
       await cliente.query(
         `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES ($1,'REAPERTURA_AUTORIZADA','cuestionarios',$2,$3)`,
+         VALUES (?,'REAPERTURA_AUTORIZADA','cuestionarios',?,?)`,
         [adminId, id, JSON.stringify({ periodo: info[0]?.periodo_nombre })]
       );
 
@@ -293,8 +298,8 @@ class AdminService {
 
   async rechazarReapertura(cuestionarioId, adminId) {
     const id = exigirEntero(cuestionarioId, 'cuestionario', { min: 1 });
-    const { rows } = await db.query(evaluacionQueries.RECHAZAR_REAPERTURA, [id]);
-    if (rows.length === 0) {
+    const actualizacion = await db.query(evaluacionQueries.RECHAZAR_REAPERTURA, [id]);
+    if (actualizacion.affectedRows === 0) {
       throw new AppError(404, 'No hay reapertura pendiente.', 'REAPERTURA_NO_PENDIENTE');
     }
     await bitacora.registrar({

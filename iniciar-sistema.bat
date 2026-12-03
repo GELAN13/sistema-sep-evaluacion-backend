@@ -3,7 +3,6 @@ setlocal enabledelayedexpansion
 title Sistema SEV Veracruz - Iniciar servicios
 cd /d "%~dp0"
 
-set "PG_BIN=C:\Program Files\PostgreSQL\17\bin"
 set "MINIO_DIR=%USERPROFILE%\Desktop\MinIO"
 
 echo ============================================================
@@ -37,46 +36,48 @@ if not "%FRONTEND_DIR%"=="" echo [OK] Frontend: %FRONTEND_DIR%
 echo.
 
 REM ------------------------------------------------------------------
-REM 2. PostgreSQL
+REM 2. MySQL (contenedor Docker sep-equipo)
 REM ------------------------------------------------------------------
-set "PG_ISREADY=%PG_BIN%\pg_isready.exe"
-if not exist "%PG_ISREADY%" set "PG_ISREADY=pg_isready"
-
-"%PG_ISREADY%" -h 127.0.0.1 -p 5432 >nul 2>&1
+call "%~dp0iniciar-mysql.bat"
 if errorlevel 1 (
-  echo [BD] PostgreSQL no responde. Intentando iniciar el servicio...
-  net start postgresql-x64-17 >nul 2>&1
-  for /L %%i in (1,1,15) do (
-    "%PG_ISREADY%" -h 127.0.0.1 -p 5432 >nul 2>&1
-    if not errorlevel 1 goto :pg_listo
-    timeout /t 1 /nobreak >nul
-  )
-  echo [ERROR] No fue posible iniciar PostgreSQL.
-  echo         Abre "Servicios" de Windows e inicia postgresql-x64-17.
-  echo         O ejecuta como administrador: net start postgresql-x64-17
   echo.
   pause
   exit /b 1
 )
-:pg_listo
-echo [OK] PostgreSQL activo en 127.0.0.1:5432.
 echo.
 
 REM ------------------------------------------------------------------
-REM 3. MinIO
+REM 3. MinIO (contenedor, instalacion local o ya activo en 9000)
 REM ------------------------------------------------------------------
-powershell -NoProfile -Command "if (Get-NetTCPConnection -LocalPort 9000 -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"
-if errorlevel 1 (
-  if exist "%MINIO_DIR%\minio.exe" (
-    echo [MinIO] Iniciando almacenamiento de documentos...
-    start "SEV MinIO (9000/9001)" "%~dp0iniciar-minio.bat"
-    timeout /t 6 /nobreak >nul
+call :minio_activo
+if not errorlevel 1 (
+  echo [OK] MinIO activo en 127.0.0.1:9000.
+) else (
+  set "MINIO_INICIADO=0"
+  docker --version >nul 2>&1
+  if not errorlevel 1 (
+    docker inspect minio-server >nul 2>&1
+    if not errorlevel 1 (
+      echo [MinIO] Iniciando contenedor minio-server...
+      docker start minio-server >nul 2>&1
+      call :esperar_minio
+      if not errorlevel 1 set "MINIO_INICIADO=1"
+    )
+  )
+  if "!MINIO_INICIADO!"=="0" (
+    if exist "%MINIO_DIR%\minio.exe" (
+      echo [MinIO] Iniciando almacenamiento local...
+      start "SEV MinIO (9000/9001)" "%~dp0iniciar-minio.bat"
+      call :esperar_minio
+      if not errorlevel 1 set "MINIO_INICIADO=1"
+    )
+  )
+  if "!MINIO_INICIADO!"=="1" (
+    echo [OK] MinIO activo en 127.0.0.1:9000.
   ) else (
-    echo [AVISO] No se encontro MinIO en %MINIO_DIR%.
+    echo [AVISO] No se encontro MinIO en Docker ni en %MINIO_DIR%.
     echo         Los documentos de validacion no podran subirse.
   )
-) else (
-  echo [OK] MinIO activo en 127.0.0.1:9000.
 )
 echo.
 
@@ -137,3 +138,16 @@ echo Para detener el sistema cierra esas ventanas.
 echo Si es la primera vez, ejecuta antes: instalar-sistema.bat
 echo.
 pause
+exit /b 0
+
+:minio_activo
+powershell -NoProfile -Command "if (Get-NetTCPConnection -LocalPort 9000 -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"
+exit /b %errorlevel%
+
+:esperar_minio
+for /L %%i in (1,1,20) do (
+  call :minio_activo
+  if not errorlevel 1 exit /b 0
+  timeout /t 1 /nobreak >nul
+)
+exit /b 1

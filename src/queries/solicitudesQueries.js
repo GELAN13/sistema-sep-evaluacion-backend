@@ -17,28 +17,27 @@ module.exports = {
   POR_ID: `
     SELECT *
     FROM solicitudes_acceso
-    WHERE id = $1
+    WHERE id = ?
   `,
 
   POR_ID_BLOQUEO: `
     SELECT *
     FROM solicitudes_acceso
-    WHERE id = $1
+    WHERE id = ?
     FOR UPDATE
   `,
 
   POR_FOLIO: `
     SELECT folio, nombre_completo, email, estado, motivo_rechazo, creado_en, revisado_en
     FROM solicitudes_acceso
-    WHERE UPPER(folio) = UPPER($1)
+    WHERE UPPER(folio) = UPPER(?)
   `,
 
   INSERTAR: `
     INSERT INTO solicitudes_acceso
       (folio, nombre_completo, titulo, cargo, numero_empleado, email, telefono,
        subsistema_id, institucion_id, documento_archivo, documento_nombre, documento_mime)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-    RETURNING id, folio, estado, creado_en
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
   `,
 
   SIGUIENTE_FOLIO: `
@@ -47,37 +46,34 @@ module.exports = {
 
   APROBAR: `
     UPDATE solicitudes_acceso
-    SET estado = 'APROBADA', usuario_id = $2, revisado_por = $3,
-        revisado_en = NOW(), correo_enviado_en = $4
-    WHERE id = $1
-    RETURNING id, estado, usuario_id, folio
+    SET estado = 'APROBADA', usuario_id = ?, revisado_por = ?,
+        revisado_en = UTC_TIMESTAMP(), correo_enviado_en = ?
+    WHERE id = ?
   `,
 
   MARCAR_CORREO: `
-    UPDATE solicitudes_acceso SET correo_enviado_en = NOW() WHERE id = $1
+    UPDATE solicitudes_acceso SET correo_enviado_en = UTC_TIMESTAMP() WHERE id = ?
   `,
 
   RECHAZAR: `
     UPDATE solicitudes_acceso
-    SET estado = 'RECHAZADA', motivo_rechazo = $2, revisado_por = $3, revisado_en = NOW()
-    WHERE id = $1
-    RETURNING id, estado, folio
+    SET estado = 'RECHAZADA', motivo_rechazo = ?, revisado_por = ?, revisado_en = UTC_TIMESTAMP()
+    WHERE id = ?
   `,
 
   INSERTAR_USUARIO: `
     INSERT INTO usuarios
       (nombre_completo, titulo, cargo, numero_empleado, telefono, email, password_hash, rol,
        subsistema_id, institucion_id, debe_cambiar_password)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,'INSTITUCION',$8,$9,TRUE)
-    RETURNING id, nombre_completo, titulo, cargo, email, rol, institucion_id, subsistema_id
+    VALUES (?,?,?,?,?,?,?,'INSTITUCION',?,?,1)
   `,
 
   CONTAR_PENDIENTES: `
-    SELECT COUNT(*)::int AS total FROM solicitudes_acceso WHERE estado = 'PENDIENTE'
+    SELECT CAST(COUNT(*) AS SIGNED) AS total FROM solicitudes_acceso WHERE estado = 'PENDIENTE'
   `,
 
   CONTAR_REAPERTURAS: `
-    SELECT COUNT(*)::int AS total
+    SELECT CAST(COUNT(*) AS SIGNED) AS total
     FROM cuestionarios
     WHERE reapertura_solicitada_en IS NOT NULL
       AND reapertura_autorizada_en IS NULL

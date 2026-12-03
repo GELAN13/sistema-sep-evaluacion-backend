@@ -32,7 +32,7 @@ const usuarioPublico = (fila) => ({
   campus_plantel: fila.campus_plantel || null,
   control_detalle: fila.control_detalle || null,
   tipo_control: fila.tipo_control || null,
-  debe_cambiar_password: fila.debe_cambiar_password === true,
+  debe_cambiar_password: Boolean(fila.debe_cambiar_password),
   ultimo_acceso: fila.ultimo_acceso || null
 });
 

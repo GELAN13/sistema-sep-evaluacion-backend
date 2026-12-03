@@ -14,29 +14,28 @@ module.exports = {
 
   POR_ID: `
     SELECT id, nombre_completo, titulo, email, rol, activo, subsistema_id, institucion_id
-    FROM usuarios WHERE id = $1
+    FROM usuarios WHERE id = ?
   `,
 
   CAMBIAR_ESTADO: `
-    UPDATE usuarios SET activo = $2 WHERE id = $1 RETURNING id, activo
+    UPDATE usuarios SET activo = ? WHERE id = ?
   `,
 
   INSERTAR_USUARIO: `
     INSERT INTO usuarios
       (nombre_completo, titulo, cargo, numero_empleado, telefono, email, password_hash, rol,
        subsistema_id, institucion_id, debe_cambiar_password)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)
-    RETURNING id, nombre_completo, email, rol, activo
+    VALUES (?,?,?,?,?,?,?,?,?,?,1)
   `,
 
   ACTUALIZAR_PASSWORD: `
-    UPDATE usuarios SET password_hash = $2, debe_cambiar_password = TRUE
-    WHERE id = $1 RETURNING id
+    UPDATE usuarios SET password_hash = ?, debe_cambiar_password = TRUE
+    WHERE id = ?
   `,
 
   INSERTAR_BITACORA: `
     INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-    VALUES ($1,$2,$3,$4,$5)
+    VALUES (?,?,?,?,?)
   `,
 
   LISTAR_BITACORA: `
@@ -55,10 +54,10 @@ module.exports = {
 
   RESUMEN_USUARIOS: `
     SELECT
-      COUNT(*)::int AS total,
-      COUNT(*) FILTER (WHERE activo = TRUE)::int AS activos,
-      COUNT(*) FILTER (WHERE rol = 'INSTITUCION')::int AS instituciones,
-      COUNT(*) FILTER (WHERE rol = 'SUBSISTEMA')::int AS subsistemas
+      CAST(COUNT(*) AS SIGNED) AS total,
+      CAST(SUM(CASE WHEN activo = TRUE THEN 1 ELSE 0 END) AS SIGNED) AS activos,
+      CAST(SUM(CASE WHEN rol = 'INSTITUCION' THEN 1 ELSE 0 END) AS SIGNED) AS instituciones,
+      CAST(SUM(CASE WHEN rol = 'SUBSISTEMA' THEN 1 ELSE 0 END) AS SIGNED) AS subsistemas
     FROM usuarios
   `
 };

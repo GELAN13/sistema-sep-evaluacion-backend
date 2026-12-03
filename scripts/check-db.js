@@ -1,12 +1,12 @@
-/* Verificación rápida de la base de datos: node scripts/check-db.js */
+// Verificación rápida de la base de datos.
 const db = require('../src/config/db');
 const env = require('../src/config/env');
 
 (async () => {
   try {
     const tablas = await db.query(
-      `SELECT table_name FROM information_schema.tables
-       WHERE table_schema = 'public' ORDER BY table_name`
+      `SELECT table_name AS tabla FROM information_schema.tables
+       WHERE table_schema = DATABASE() ORDER BY table_name`
     );
     const conteos = await db.query(`
       SELECT 'subsistemas' AS tabla, COUNT(*) AS total FROM subsistemas
@@ -21,13 +21,14 @@ const env = require('../src/config/env');
       ORDER BY tabla
     `);
 
-    console.log(`Base de datos: ${env.db.database} (${env.db.host}:${env.db.port})`);
+    const puerto = await db.obtenerPuerto();
+    console.log(`Base de datos: ${env.db.database} (${env.db.host}:${puerto})`);
     console.log(`Tablas encontradas: ${tablas.rowCount}`);
     console.table(conteos.rows);
   } catch (error) {
     console.error('Error al verificar la base de datos:', error.message);
     process.exitCode = 1;
   } finally {
-    await db.pool.end();
+    await db.cerrar();
   }
 })();

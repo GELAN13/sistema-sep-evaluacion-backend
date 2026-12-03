@@ -5,7 +5,7 @@ Superior. El frontend es un proyecto independiente en `sistema-sep-evaluacion-fr
 
 ## Inicio rápido
 
-1. Enciende **PostgreSQL 17** y **MinIO**.
+1. Enciende **MySQL** (contenedor Docker `sep-equipo`) y **MinIO**.
 2. Primera vez:
 
    ```powershell
@@ -48,7 +48,7 @@ Contraseña: `123456`
 ```text
 backend/
 ├── src/                          API por capas: routes, controllers, services, queries
-├── database/schema.sql           Esquema PostgreSQL 17
+├── database/schema.sql           Esquema MySQL
 ├── scripts/setup-db.js           Creación de base y carga inicial
 ├── scripts/seed.js               Datos de demostración
 ├── scripts/setup-minio.js        Bucket privado de documentos
@@ -62,7 +62,8 @@ backend/
 ## Documentos de validación
 
 Los documentos se guardan en el bucket privado `sistema-sep-documentos` de MinIO, no en el
-disco local. La API los entrega mediante un endpoint autenticado para los administradores.
+disco local. La API los entrega mediante un endpoint autenticado para los administradores y la
+interfaz los abre en una pestaña nueva para previsualización (PDF o imagen).
 
 ## Prueba rápida
 

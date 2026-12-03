@@ -25,6 +25,6 @@ module.exports = {
       s.activo AS subsistema_activo
     FROM instituciones i
     JOIN subsistemas s ON s.id = i.subsistema_id
-    WHERE i.id = $1
+    WHERE i.id = ?
   `
 };

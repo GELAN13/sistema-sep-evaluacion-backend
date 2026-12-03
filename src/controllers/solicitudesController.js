@@ -24,10 +24,12 @@ exports.documento = async (req, res) => {
   const solicitud = await solicitudesService.obtenerPorId(req.params.id);
   const { flujo, tamano, nombre, mime } = await solicitudesService.abrirDocumento(solicitud);
 
+  const nombreArchivo = String(nombre || 'documento-validacion');
+  const nombreAscii = nombreArchivo.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '');
   res.setHeader('Content-Type', mime || 'application/octet-stream');
   res.setHeader(
     'Content-Disposition',
-    `inline; filename="${encodeURIComponent(nombre).replace(/['"]/g, '')}"`
+    `inline; filename="${nombreAscii}"; filename*=UTF-8''${encodeURIComponent(nombreArchivo)}`
   );
   if (tamano) res.setHeader('Content-Length', tamano);
 

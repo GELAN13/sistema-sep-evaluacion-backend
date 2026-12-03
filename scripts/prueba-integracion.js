@@ -4,7 +4,7 @@
  *
  * Uso: node scripts/prueba-integracion.js
  */
-const { Client } = require('pg');
+const mysql = require('mysql2/promise');
 const env = require('../src/config/env');
 
 const BASE = `http://127.0.0.1:${env.port}/api`;
@@ -48,7 +48,7 @@ const login = async (email, password = '123456') => {
   console.log('\n== Salud ==');
   const salud = await pedir('/health');
   ok(salud.estado === 200, 'API disponible');
-  ok(salud.datos.base_datos === 'conectada', 'PostgreSQL conectado');
+  ok(salud.datos.base_datos === 'conectada', 'MySQL conectado');
   ok(salud.datos.almacenamiento === 'conectado', 'MinIO conectado');
 
   console.log('\n== Sesiones ==');
@@ -123,19 +123,19 @@ const login = async (email, password = '123456') => {
   ok(aprobacion.estado === 200, 'Solicitud aprobada', `HTTP ${aprobacion.estado}`);
   ok(aprobacion.datos?.correo?.estado === 'SIMULADO', 'Correo de credenciales simulado');
 
-  const cliente = new Client({
+  const conexion = await mysql.createConnection({
     host: env.db.host,
     port: env.db.port,
     user: env.db.user,
     password: env.db.password,
-    database: env.db.database
+    database: env.db.database,
+    allowPublicKeyRetrieval: true
   });
-  await cliente.connect();
-  const { rows: correos } = await cliente.query(
-    "SELECT cuerpo FROM correos WHERE destinatario = $1 AND asunto ILIKE '%Acceso aprobado%' ORDER BY id DESC LIMIT 1",
+  const [correos] = await conexion.query(
+    "SELECT cuerpo FROM correos WHERE destinatario = ? AND asunto LIKE '%Acceso aprobado%' ORDER BY id DESC LIMIT 1",
     [email]
   );
-  await cliente.end();
+  await conexion.end();
   const password = correos[0]?.cuerpo.match(/Contraseña temporal\s+(\S+)/)?.[1];
   ok(Boolean(password), 'Contraseña temporal recuperada del correo');
   if (password) {

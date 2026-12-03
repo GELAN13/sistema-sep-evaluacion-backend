@@ -1,13 +1,13 @@
 module.exports = {
   LISTAR: `
     SELECT p.*,
-      (SELECT COUNT(*)::int FROM cuestionarios c WHERE c.periodo_id = p.id) AS cuestionarios,
-      (SELECT COUNT(*)::int FROM cuestionarios c WHERE c.periodo_id = p.id AND c.estado = 'CERRADO') AS cerrados
+      (SELECT CAST(COUNT(*) AS SIGNED) FROM cuestionarios c WHERE c.periodo_id = p.id) AS cuestionarios,
+      (SELECT CAST(COUNT(*) AS SIGNED) FROM cuestionarios c WHERE c.periodo_id = p.id AND c.estado = 'CERRADO') AS cerrados
     FROM periodos p
     ORDER BY p.anio DESC, p.numero DESC
   `,
 
-  POR_ID: `SELECT * FROM periodos WHERE id = $1`,
+  POR_ID: `SELECT * FROM periodos WHERE id = ?`,
 
   ACTIVO: `
     SELECT * FROM periodos WHERE estado = 'ABIERTO' ORDER BY fecha_apertura DESC LIMIT 1
@@ -15,23 +15,21 @@ module.exports = {
 
   CREAR: `
     INSERT INTO periodos (anio, numero, nombre, estado, creado_por)
-    VALUES ($1,$2,$3,'PLANEADO',$4)
-    RETURNING *
+    VALUES (?,?,?,'PLANEADO',?)
   `,
 
   CERRAR_ABIERTOS: `
     UPDATE periodos
-    SET estado = 'CERRADO', fecha_cierre = COALESCE(fecha_cierre, NOW())
-    WHERE estado = 'ABIERTO' AND id <> $1
+    SET estado = 'CERRADO', fecha_cierre = COALESCE(fecha_cierre, UTC_TIMESTAMP())
+    WHERE estado = 'ABIERTO' AND id <> ?
   `,
 
   CAMBIAR_ESTADO: `
     UPDATE periodos
-    SET estado = $2,
-        fecha_apertura = CASE WHEN $2 = 'ABIERTO' THEN COALESCE(fecha_apertura, NOW()) ELSE fecha_apertura END,
-        fecha_cierre = CASE WHEN $2 = 'CERRADO' THEN NOW() ELSE NULL END
-    WHERE id = $1
-    RETURNING *
+    SET estado = ?,
+        fecha_apertura = CASE WHEN ? = 'ABIERTO' THEN COALESCE(fecha_apertura, UTC_TIMESTAMP()) ELSE fecha_apertura END,
+        fecha_cierre = CASE WHEN ? = 'CERRADO' THEN UTC_TIMESTAMP() ELSE NULL END
+    WHERE id = ?
   `,
 
   AVISO_ACTIVO: `
@@ -46,8 +44,7 @@ module.exports = {
 
   INSERTAR_AVISO: `
     INSERT INTO avisos_privacidad (titulo, contenido, version, activo, actualizado_por)
-    VALUES ($1,$2,$3,TRUE,$4)
-    RETURNING id, titulo, contenido, version, actualizado_en
+    VALUES (?,?,?,TRUE,?)
   `,
 
   INSTRUMENTO: `
@@ -60,23 +57,21 @@ module.exports = {
     ORDER BY r.orden ASC, p.numero ASC
   `,
 
-  RUBRO_POR_ID: `SELECT * FROM rubros WHERE id = $1`,
+  RUBRO_POR_ID: `SELECT * FROM rubros WHERE id = ?`,
 
   INSERTAR_PREGUNTA: `
     INSERT INTO preguntas (rubro_id, numero, texto, version, activo)
-    VALUES ($1,$2,$3,$4,$5)
-    RETURNING *
+    VALUES (?,?,?,?,?)
   `,
 
   SIGUIENTE_NUMERO_PREGUNTA: `
-    SELECT COALESCE(MAX(numero), 0) + 1 AS siguiente FROM preguntas WHERE rubro_id = $1
+    SELECT COALESCE(MAX(numero), 0) + 1 AS siguiente FROM preguntas WHERE rubro_id = ?
   `,
 
   ACTUALIZAR_PREGUNTA: `
     UPDATE preguntas
-    SET texto = COALESCE($2, texto), activo = COALESCE($3, activo)
-    WHERE id = $1
-    RETURNING *
+    SET texto = COALESCE(?, texto), activo = COALESCE(?, activo)
+    WHERE id = ?
   `,
 
   REAPERTURAS_PENDIENTES: `
@@ -101,18 +96,16 @@ module.exports = {
 
   AUTORIZAR_REAPERTURA: `
     UPDATE cuestionarios
-    SET estado = 'REABIERTO', reapertura_autorizada_por = $2,
-        reapertura_autorizada_en = NOW(), veces_reaperturado = veces_reaperturado + 1,
-        actualizado_en = NOW()
-    WHERE id = $1 AND estado = 'CERRADO'
-    RETURNING id, institucion_id, periodo_id
+    SET estado = 'REABIERTO', reapertura_autorizada_por = ?,
+        reapertura_autorizada_en = UTC_TIMESTAMP(), veces_reaperturado = veces_reaperturado + 1,
+        actualizado_en = UTC_TIMESTAMP()
+    WHERE id = ? AND estado = 'CERRADO'
   `,
 
   LIMPIAR_REAPERTURA: `
     UPDATE cuestionarios
     SET motivo_reapertura = NULL, reapertura_solicitada_en = NULL,
-        reapertura_autorizada_en = NOW(), actualizado_en = NOW()
-    WHERE id = $1
-    RETURNING id
+        reapertura_autorizada_en = UTC_TIMESTAMP(), actualizado_en = UTC_TIMESTAMP()
+    WHERE id = ?
   `
 };

@@ -9,7 +9,7 @@ module.exports = {
     FROM usuarios u
     LEFT JOIN subsistemas s ON s.id = u.subsistema_id
     LEFT JOIN instituciones i ON i.id = u.institucion_id
-    WHERE LOWER(u.email) = LOWER($1)
+    WHERE LOWER(u.email) = LOWER(?)
     LIMIT 1
   `,
 
@@ -23,25 +23,24 @@ module.exports = {
     FROM usuarios u
     LEFT JOIN subsistemas s ON s.id = u.subsistema_id
     LEFT JOIN instituciones i ON i.id = u.institucion_id
-    WHERE u.id = $1
+    WHERE u.id = ?
   `,
 
   ACTUALIZAR_ULTIMO_ACCESO: `
-    UPDATE usuarios SET ultimo_acceso = NOW() WHERE id = $1
+    UPDATE usuarios SET ultimo_acceso = UTC_TIMESTAMP() WHERE id = ?
   `,
 
   EXISTE_EMAIL: `
-    SELECT id FROM usuarios WHERE LOWER(email) = LOWER($1) LIMIT 1
+    SELECT id FROM usuarios WHERE LOWER(email) = LOWER(?) LIMIT 1
   `,
 
   PASSWORD_ACTUAL: `
-    SELECT password_hash FROM usuarios WHERE id = $1
+    SELECT password_hash FROM usuarios WHERE id = ?
   `,
 
   ACTUALIZAR_PASSWORD: `
     UPDATE usuarios
-    SET password_hash = $2, debe_cambiar_password = FALSE
-    WHERE id = $1
-    RETURNING id
+    SET password_hash = ?, debe_cambiar_password = FALSE
+    WHERE id = ?
   `
 };

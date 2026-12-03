@@ -116,18 +116,13 @@ const crearPdfDemo = (ruta, lineas) => {
   fs.writeFileSync(ruta, Buffer.from(pdf, 'latin1'));
 };
 
-const existeTabla = async (cliente, tabla) => {
-  const { rows } = await cliente.query('SELECT to_regclass($1) AS existe', [`public.${tabla}`]);
-  return Boolean(rows[0]?.existe);
-};
-
 const sembrar = async (cliente) => {
   const dump = JSON.parse(fs.readFileSync(RUTA_DUMP, 'utf8'));
 
   // ---------------------------------------------------------------- niveles
   for (const nivel of ESCALA) {
     await cliente.query(
-      'INSERT INTO niveles_madurez (valor, descripcion) VALUES ($1, $2)',
+      'INSERT INTO niveles_madurez (valor, descripcion) VALUES (?, ?)',
       [nivel.valor, nivel.descripcion]
     );
   }
@@ -138,11 +133,10 @@ const sembrar = async (cliente) => {
     await cliente.query(
       `INSERT INTO subsistemas
         (id, nombre, clave_oficial, estado, region, tipo_control, control_detalle, activo, creado_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+       VALUES (?,?,?,?,?,?,?,?,?)`,
       [Number(id), nombre, clave, estado, region, tipoControl, controlDetalle, activo === '1', creado]
     );
   }
-  await cliente.query("SELECT setval('subsistemas_id_seq', (SELECT MAX(id) FROM subsistemas))");
 
   // ------------------------------------------------------------ instituciones
   for (const fila of dump.instituciones) {
@@ -150,7 +144,7 @@ const sembrar = async (cliente) => {
     await cliente.query(
       `INSERT INTO instituciones
         (id, subsistema_id, nombre, clave_cct, campus_plantel, municipio, localidad, direccion, contacto, activo, creado_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
       [
         Number(id),
         Number(subsistemaId),
@@ -166,7 +160,6 @@ const sembrar = async (cliente) => {
       ]
     );
   }
-  await cliente.query("SELECT setval('instituciones_id_seq', (SELECT MAX(id) FROM instituciones))");
 
   // ------------------------------------------------------------------ usuarios
   const hashDemo = '$2b$10$WBfHZZrinl5fMbZtdYv1WuLNe5UaBAv/LbHTW0M0VIDlXm0kuoO4u'; // 123456
@@ -233,7 +226,7 @@ const sembrar = async (cliente) => {
       `INSERT INTO usuarios
         (id, nombre_completo, titulo, cargo, numero_empleado, telefono, email, password_hash, rol,
          subsistema_id, institucion_id, activo, ultimo_acceso, creado_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         Number(id),
         persona?.nombre || nombre,
@@ -252,7 +245,6 @@ const sembrar = async (cliente) => {
       ]
     );
   }
-  await cliente.query("SELECT setval('usuarios_id_seq', (SELECT MAX(id) FROM usuarios))");
 
   // Usuarios nuevos para los dos roles de la SEV y demostración
   const usuariosExtra = [
@@ -279,7 +271,7 @@ const sembrar = async (cliente) => {
     await cliente.query(
       `INSERT INTO usuarios
         (nombre_completo, titulo, cargo, numero_empleado, telefono, email, password_hash, rol, subsistema_id, institucion_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [nombre, titulo, cargo, 'EMP-SEV', '228 000 0000', email, hashDemo, rol, subsistemaId, institucionId]
     );
   }
@@ -287,40 +279,40 @@ const sembrar = async (cliente) => {
   // -------------------------------------------------------------- aviso
   const aviso = await cliente.query(
     `INSERT INTO avisos_privacidad (titulo, contenido, version, activo)
-     VALUES ($1, $2, '1.0', TRUE) RETURNING id`,
+     VALUES (?, ?, '1.0', TRUE)`,
     ['Aviso de Privacidad de la Evaluación Diagnóstica IES 2026', AVISO_PRIVACIDAD]
   );
-  const avisoId = aviso.rows[0].id;
+  const avisoId = aviso.insertId;
 
   // -------------------------------------------------------------- periodos
   const periodoAnterior = await cliente.query(
     `INSERT INTO periodos (anio, numero, nombre, estado, fecha_apertura, fecha_cierre)
-     VALUES (2025, 1, '2025-1', 'CERRADO', '2025-02-01', '2025-05-30') RETURNING id`
+     VALUES (2025, 1, '2025-1', 'CERRADO', '2025-02-01', '2025-05-30')`
   );
   const periodoActual = await cliente.query(
     `INSERT INTO periodos (anio, numero, nombre, estado, fecha_apertura)
-     VALUES (2026, 1, '2026-1', 'ABIERTO', NOW()) RETURNING id`
+     VALUES (2026, 1, '2026-1', 'ABIERTO', UTC_TIMESTAMP())`
   );
-  const periodoActualId = periodoActual.rows[0].id;
-  const periodoAnteriorId = periodoAnterior.rows[0].id;
+  const periodoActualId = periodoActual.insertId;
+  const periodoAnteriorId = periodoAnterior.insertId;
 
   // ---------------------------------------------------------- instrumento
   const idsPreguntas = [];
   for (const rubro of RUBROS_BASE) {
     const insertado = await cliente.query(
       `INSERT INTO rubros (numero, nombre, descripcion, orden)
-       VALUES ($1,$2,$3,$4) RETURNING id`,
+       VALUES (?,?,?,?)`,
       [rubro.numero, rubro.nombre, rubro.descripcion, rubro.numero]
     );
-    const rubroId = insertado.rows[0].id;
+    const rubroId = insertado.insertId;
     for (let numero = 1; numero <= 5; numero += 1) {
       const texto = PREGUNTAS[(rubro.numero - 1) * 5 + (numero - 1)];
       const pregunta = await cliente.query(
         `INSERT INTO preguntas (rubro_id, numero, texto, version)
-         VALUES ($1,$2,$3,'1.0') RETURNING id`,
+         VALUES (?,?,?,'1.0')`,
         [rubroId, numero, texto]
       );
-      idsPreguntas.push(pregunta.rows[0].id);
+      idsPreguntas.push(pregunta.insertId);
     }
   }
 
@@ -339,8 +331,15 @@ const sembrar = async (cliente) => {
 
   const institucionUsuario = new Map();
   const usuariosInstitucion = await cliente.query(
-    `SELECT DISTINCT ON (institucion_id) institucion_id, id, nombre_completo, cargo
-     FROM usuarios WHERE institucion_id IS NOT NULL ORDER BY institucion_id, id`
+    `SELECT u.institucion_id, u.id, u.nombre_completo, u.cargo
+     FROM usuarios u
+     JOIN (
+       SELECT institucion_id, MIN(id) AS id
+       FROM usuarios
+       WHERE institucion_id IS NOT NULL
+       GROUP BY institucion_id
+     ) primero ON primero.id = u.id
+     ORDER BY u.institucion_id, u.id`
   );
   for (const fila of usuariosInstitucion.rows) {
     institucionUsuario.set(fila.institucion_id, fila);
@@ -360,11 +359,10 @@ const sembrar = async (cliente) => {
       `INSERT INTO cuestionarios
         (institucion_id, periodo_id, usuario_id, persona_responsable, cargo_responsable,
          estado, aviso_aceptado_en, aviso_id, fecha_inicio, fecha_cierre)
-       VALUES ($1,$2,$3,$4,$5,'CERRADO', NOW(), $6, NOW() - INTERVAL '20 days', NOW() - INTERVAL '5 days')
-       RETURNING id`,
+       VALUES (?,?,?,?,?,'CERRADO', UTC_TIMESTAMP(), ?, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 20 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY))`,
       [institucionId, periodoActualId, usuario?.id || null, persona, cargo, avisoId]
     );
-    const cuestionarioId = cuestionario.rows[0].id;
+    const cuestionarioId = cuestionario.insertId;
 
     const valores = [];
     let suma = 0;
@@ -388,7 +386,7 @@ const sembrar = async (cliente) => {
     for (const [preguntaId, valor] of valores) {
       await cliente.query(
         `INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
-         VALUES ($1,$2,$3)`,
+         VALUES (?,?,?)`,
         [cuestionarioId, preguntaId, valor]
       );
     }
@@ -397,7 +395,7 @@ const sembrar = async (cliente) => {
       `INSERT INTO evaluacion_externa
         (cuestionario_id, participacion_previa, anio_participacion, acreditaciones,
          especificacion_acreditacion, comentarios)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
+       VALUES (?,?,?,?,?,?)`,
       [
         cuestionarioId,
         true,
@@ -417,8 +415,7 @@ const sembrar = async (cliente) => {
       `INSERT INTO cuestionarios
         (institucion_id, periodo_id, usuario_id, persona_responsable, cargo_responsable,
          estado, aviso_aceptado_en, aviso_id, fecha_inicio, fecha_cierre)
-       VALUES ($1,$2,$3,$4,$5,'CERRADO', '2025-02-05', $6, '2025-02-01', '2025-05-30')
-       RETURNING id`,
+       VALUES (?,?,?,?,?,'CERRADO', '2025-02-05', ?, '2025-02-01', '2025-05-30')`,
       [
         institucionId,
         periodoAnteriorId,
@@ -428,12 +425,12 @@ const sembrar = async (cliente) => {
         avisoId
       ]
     );
-    const cuestionarioId = cuestionario.rows[0].id;
+    const cuestionarioId = cuestionario.insertId;
     for (let indice = 0; indice < idsPreguntas.length; indice += 1) {
       const base = 2 + ((institucionId + indice) % 3);
       await cliente.query(
         `INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
-         VALUES ($1,$2,$3)`,
+         VALUES (?,?,?)`,
         [cuestionarioId, idsPreguntas[indice], Math.max(1, Math.min(4, base))]
       );
     }
@@ -502,7 +499,7 @@ const sembrar = async (cliente) => {
       `INSERT INTO solicitudes_acceso
         (folio, nombre_completo, titulo, cargo, numero_empleado, email, telefono,
          subsistema_id, institucion_id, documento_archivo, documento_nombre, documento_mime)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'application/pdf')`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,'application/pdf')`,
       [
         folio,
         solicitud.nombre,

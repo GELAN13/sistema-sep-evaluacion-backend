@@ -1,14 +1,14 @@
 # Sistema de Evaluación Institucional · Backend (SEV Veracruz)
 
 API REST del Sistema de Evaluación Diagnóstica para Instituciones de Educación Superior de
-la Secretaría de Educación de Veracruz. Construida con **Node.js, Express y PostgreSQL 17**,
+la Secretaría de Educación de Veracruz. Construida con **Node.js, Express y MySQL**,
 con documentos de validación almacenados en **MinIO**.
 
 ## Requisitos
 
 - Node.js 20 o superior
-- PostgreSQL 17 (`C:\Program Files\PostgreSQL\17`)
-- MinIO (`C:\Users\serviciosg3\Desktop\MinIO`)
+- Docker Desktop con el contenedor MySQL `sep-equipo` (puerto host `32768`)
+- MinIO (contenedor `minio-server` o binario local)
 - npm
 
 ## Puesta en marcha
@@ -47,7 +47,7 @@ O simplemente ejecuta `iniciar-sistema.bat` (después de la instalación inicial
 
 ```text
 src/
-├── config/       Entorno, PostgreSQL, MinIO, constantes
+├── config/       Entorno, MySQL, MinIO, constantes
 ├── routes/       Definición de endpoints y permisos
 ├── controllers/  Entrada/salida HTTP
 ├── services/     Reglas de negocio, correo, documentos, reportes
@@ -66,7 +66,7 @@ src/
 
 ## Prueba de integración
 
-Con PostgreSQL, MinIO y el backend activos:
+Con MySQL (Docker), MinIO y el backend activos:
 
 ```powershell
 node scripts\prueba-integracion.js

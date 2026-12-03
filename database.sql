@@ -6,6 +6,11 @@
 -- ============================================================================
 --  NOTA: este script reinicia la base de datos para que pueda ejecutarse
 --  varias veces sin duplicar información. No usarlo en producción con datos.
+--
+--  OBSOLETO: conserva el esquema antiguo (modulos / respuestas.institucion_id)
+--  y no coincide con el esquema vigente. Para instalar el sistema use:
+--      npm run db:setup
+--  que aplica database/schema.sql y carga los datos de demostración.
 -- ============================================================================
 
 DROP DATABASE IF EXISTS sistema_sep_evaluacion;

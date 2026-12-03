@@ -3,6 +3,15 @@ title SEV MinIO - Documentos de validacion
 setlocal
 
 set "MINIO_DIR=%USERPROFILE%\Desktop\MinIO"
+set "MINIO_ROOT_USER=minioadmin"
+set "MINIO_ROOT_PASSWORD=minioadmin"
+
+REM Toma las credenciales del .env para que Docker y MinIO local usen las mismas.
+if exist "%~dp0.env" (
+  for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b "MINIO_ACCESS_KEY=" "%~dp0.env"`) do set "MINIO_ROOT_USER=%%B"
+  for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b "MINIO_SECRET_KEY=" "%~dp0.env"`) do set "MINIO_ROOT_PASSWORD=%%B"
+)
+
 if not exist "%MINIO_DIR%\minio.exe" (
   echo [ERROR] No se encontro MinIO en:
   echo         %MINIO_DIR%\minio.exe
@@ -13,15 +22,12 @@ if not exist "%MINIO_DIR%\minio.exe" (
 )
 
 cd /d "%MINIO_DIR%"
-set "MINIO_ROOT_USER=minioadmin"
-set "MINIO_ROOT_PASSWORD=minioadmin"
 
 echo ============================================================
 echo   MinIO - Almacenamiento de documentos
 echo   API:      http://127.0.0.1:9000
 echo   Consola:  http://127.0.0.1:9001
-echo   Usuario:  minioadmin
-echo   Clave:    minioadmin
+echo   Usuario:  %MINIO_ROOT_USER%
 echo ============================================================
 echo.
 echo Deja esta ventana abierta mientras uses el sistema.

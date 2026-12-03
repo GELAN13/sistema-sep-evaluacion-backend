@@ -19,7 +19,8 @@ class PeriodosService {
       ? exigirTexto(datos.nombre, 'nombre del periodo', { min: 4, max: 20 })
       : `${anio}-${numero}`;
 
-    const { rows } = await db.query(queries.CREAR, [anio, numero, nombre, adminId]);
+    const creado = await db.query(queries.CREAR, [anio, numero, nombre, adminId]);
+    const { rows } = await db.query(queries.POR_ID, [creado.insertId]);
     await bitacora.registrar({
       usuarioId: adminId,
       accion: 'PERIODO_CREADO',
@@ -44,10 +45,11 @@ class PeriodosService {
       if (estado === 'ABIERTO') {
         await cliente.query(queries.CERRAR_ABIERTOS, [periodoId]);
       }
-      const { rows: actualizado } = await cliente.query(queries.CAMBIAR_ESTADO, [periodoId, estado]);
+      await cliente.query(queries.CAMBIAR_ESTADO, [estado, estado, estado, periodoId]);
+      const { rows: actualizado } = await cliente.query(queries.POR_ID, [periodoId]);
       await cliente.query(
         `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES ($1,$2,'periodos',$3,$4)`,
+         VALUES (?,?,'periodos',?,?)`,
         [
           adminId,
           estado === 'ABIERTO' ? 'PERIODO_ABIERTO' : 'PERIODO_ESTADO',
@@ -80,7 +82,7 @@ class PeriodosService {
 
     const aviso = await db.transaccion(async (cliente) => {
       await cliente.query(queries.DESACTIVAR_AVISOS);
-      const { rows } = await cliente.query(queries.INSERTAR_AVISO, [
+      const insertado = await cliente.query(queries.INSERTAR_AVISO, [
         titulo,
         contenido,
         version,
@@ -88,8 +90,13 @@ class PeriodosService {
       ]);
       await cliente.query(
         `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES ($1,'AVISO_PUBLICADO','avisos_privacidad',$2,$3)`,
-        [adminId, rows[0].id, JSON.stringify({ version, titulo })]
+         VALUES (?,'AVISO_PUBLICADO','avisos_privacidad',?,?)`,
+        [adminId, insertado.insertId, JSON.stringify({ version, titulo })]
+      );
+      const { rows } = await cliente.query(
+        `SELECT id, titulo, contenido, version, actualizado_en
+         FROM avisos_privacidad WHERE id = ?`,
+        [insertado.insertId]
       );
       return rows[0];
     });
@@ -136,7 +143,7 @@ class PeriodosService {
       }
       const { rows: consecutivo } = await cliente.query(queries.SIGUIENTE_NUMERO_PREGUNTA, [id]);
       const numero = consecutivo[0].siguiente;
-      const { rows: creada } = await cliente.query(queries.INSERTAR_PREGUNTA, [
+      const insertada = await cliente.query(queries.INSERTAR_PREGUNTA, [
         id,
         numero,
         texto,
@@ -145,8 +152,12 @@ class PeriodosService {
       ]);
       await cliente.query(
         `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES ($1,'PREGUNTA_CREADA','preguntas',$2,$3)`,
-        [adminId, creada[0].id, JSON.stringify({ rubro_id: id, numero })]
+         VALUES (?,'PREGUNTA_CREADA','preguntas',?,?)`,
+        [adminId, insertada.insertId, JSON.stringify({ rubro_id: id, numero })]
+      );
+      const { rows: creada } = await cliente.query(
+        'SELECT * FROM preguntas WHERE id = ?',
+        [insertada.insertId]
       );
       return creada[0];
     });
@@ -161,10 +172,12 @@ class PeriodosService {
       : null;
     const activo = parsearBooleano(datos.activo, 'activo');
 
-    const { rows } = await db.query(queries.ACTUALIZAR_PREGUNTA, [id, texto, activo]);
-    if (rows.length === 0) {
+    const { rows: existentes } = await db.query('SELECT id FROM preguntas WHERE id = ?', [id]);
+    if (existentes.length === 0) {
       throw new AppError(404, 'Pregunta no encontrada.', 'PREGUNTA_NO_ENCONTRADA');
     }
+    await db.query(queries.ACTUALIZAR_PREGUNTA, [texto, activo, id]);
+    const { rows } = await db.query('SELECT * FROM preguntas WHERE id = ?', [id]);
     await bitacora.registrar({
       usuarioId: adminId,
       accion: 'PREGUNTA_ACTUALIZADA',
@@ -183,18 +196,20 @@ class PeriodosService {
       : null;
     const activo = parsearBooleano(datos.activo, 'activo');
 
-    const { rows } = await db.query(
-      `UPDATE rubros
-       SET nombre = COALESCE($2, nombre),
-           descripcion = COALESCE($3, descripcion),
-           activo = COALESCE($4, activo)
-       WHERE id = $1
-       RETURNING *`,
-      [id, nombre, descripcion, activo]
-    );
-    if (rows.length === 0) {
+    const { rows: existentes } = await db.query('SELECT id FROM rubros WHERE id = ?', [id]);
+    if (existentes.length === 0) {
       throw new AppError(404, 'Rubro no encontrado.', 'RUBRO_NO_ENCONTRADO');
     }
+
+    await db.query(
+      `UPDATE rubros
+       SET nombre = COALESCE(?, nombre),
+           descripcion = COALESCE(?, descripcion),
+           activo = COALESCE(?, activo)
+       WHERE id = ?`,
+      [nombre, descripcion, activo, id]
+    );
+    const { rows } = await db.query('SELECT * FROM rubros WHERE id = ?', [id]);
     await bitacora.registrar({
       usuarioId: adminId,
       accion: 'RUBRO_ACTUALIZADO',

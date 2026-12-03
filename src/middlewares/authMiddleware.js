@@ -16,7 +16,7 @@ const USUARIO_POR_ID = `
   FROM usuarios u
   LEFT JOIN subsistemas s ON s.id = u.subsistema_id
   LEFT JOIN instituciones i ON i.id = u.institucion_id
-  WHERE u.id = $1
+  WHERE u.id = ?
 `;
 
 const verificarToken = asyncHandler(async (req, res, next) => {

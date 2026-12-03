@@ -52,7 +52,7 @@ const guardarRegistro = async ({ destinatario, asunto, cuerpo, estado, error = n
   try {
     await db.query(
       `INSERT INTO correos (destinatario, asunto, cuerpo, modo, estado, error)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
+       VALUES (?,?,?,?,?,?)`,
       [destinatario, asunto.slice(0, 200), cuerpo, env.mail.mode, estado, error]
     );
   } catch (err) {

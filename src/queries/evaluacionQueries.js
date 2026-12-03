@@ -6,14 +6,14 @@ module.exports = {
       s.tipo_control, s.control_detalle
     FROM instituciones i
     JOIN subsistemas s ON s.id = i.subsistema_id
-    WHERE i.id = $1 AND i.activo = TRUE AND s.activo = TRUE
+    WHERE i.id = ? AND i.activo = TRUE AND s.activo = TRUE
   `,
 
   PERIODO_ACTIVO: `
     SELECT * FROM periodos WHERE estado = 'ABIERTO' ORDER BY fecha_apertura DESC LIMIT 1
   `,
 
-  PERIODO_POR_ID: `SELECT * FROM periodos WHERE id = $1`,
+  PERIODO_POR_ID: `SELECT * FROM periodos WHERE id = ?`,
 
   AVISO_ACTIVO: `
     SELECT id, titulo, contenido, version, actualizado_en
@@ -30,30 +30,38 @@ module.exports = {
       per.fecha_apertura, per.fecha_cierre AS periodo_fecha_cierre
     FROM cuestionarios c
     JOIN periodos per ON per.id = c.periodo_id
-    WHERE c.institucion_id = $1 AND c.periodo_id = $2
+    WHERE c.institucion_id = ? AND c.periodo_id = ?
+  `,
+
+  CUESTIONARIO_POR_ID: `
+    SELECT
+      c.*,
+      per.nombre AS periodo_nombre, per.estado AS periodo_estado,
+      per.fecha_apertura, per.fecha_cierre AS periodo_fecha_cierre
+    FROM cuestionarios c
+    JOIN periodos per ON per.id = c.periodo_id
+    WHERE c.id = ?
   `,
 
   CREAR_CUESTIONARIO: `
     INSERT INTO cuestionarios
       (institucion_id, periodo_id, usuario_id, persona_responsable, cargo_responsable, estado)
-    VALUES ($1,$2,$3,$4,$5,'EN_CAPTURA')
-    ON CONFLICT (institucion_id, periodo_id) DO NOTHING
-    RETURNING id
+    VALUES (?,?,?,?,?,'EN_CAPTURA')
+    ON DUPLICATE KEY UPDATE id = id
   `,
 
   ACTUALIZAR_AVISO_ACEPTADO: `
     UPDATE cuestionarios
-    SET aviso_aceptado_en = NOW(), aviso_id = $2,
-        usuario_id = $3, persona_responsable = $4, cargo_responsable = $5,
-        actualizado_en = NOW()
-    WHERE id = $1
-    RETURNING *
+    SET aviso_aceptado_en = UTC_TIMESTAMP(), aviso_id = ?,
+        usuario_id = ?, persona_responsable = ?, cargo_responsable = ?,
+        actualizado_en = UTC_TIMESTAMP()
+    WHERE id = ?
   `,
 
   ACTUALIZAR_RESPONSABLE: `
     UPDATE cuestionarios
-    SET usuario_id = $2, persona_responsable = $3, cargo_responsable = $4, actualizado_en = NOW()
-    WHERE id = $1
+    SET usuario_id = ?, persona_responsable = ?, cargo_responsable = ?, actualizado_en = UTC_TIMESTAMP()
+    WHERE id = ?
   `,
 
   RUBROS_CON_PREGUNTAS: `
@@ -70,75 +78,71 @@ module.exports = {
   RESPUESTAS: `
     SELECT pregunta_id, valor, fecha_respuesta
     FROM respuestas
-    WHERE cuestionario_id = $1
+    WHERE cuestionario_id = ?
   `,
 
   TOTAL_PREGUNTAS: `
-    SELECT COUNT(*)::int AS total FROM preguntas WHERE activo = TRUE
+    SELECT CAST(COUNT(*) AS SIGNED) AS total FROM preguntas WHERE activo = TRUE
   `,
 
   CONTAR_RESPUESTAS: `
-    SELECT COUNT(*)::int AS respondidas FROM respuestas WHERE cuestionario_id = $1
+    SELECT CAST(COUNT(*) AS SIGNED) AS respondidas FROM respuestas WHERE cuestionario_id = ?
   `,
 
   VALIDAR_PREGUNTAS: `
-    SELECT id FROM preguntas WHERE activo = TRUE AND id = ANY($1::int[])
+    SELECT id FROM preguntas WHERE activo = TRUE AND id IN (?)
   `,
 
   UPSERT_RESPUESTA: `
     INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
-    VALUES ($1,$2,$3)
-    ON CONFLICT (cuestionario_id, pregunta_id)
-    DO UPDATE SET valor = EXCLUDED.valor, fecha_respuesta = NOW()
+    VALUES (?,?,?)
+    ON DUPLICATE KEY UPDATE valor = VALUES(valor), fecha_respuesta = UTC_TIMESTAMP()
   `,
 
   EVALUACION_EXTERNA: `
-    SELECT * FROM evaluacion_externa WHERE cuestionario_id = $1
+    SELECT * FROM evaluacion_externa WHERE cuestionario_id = ?
   `,
 
   UPSERT_EVALUACION_EXTERNA: `
     INSERT INTO evaluacion_externa
       (cuestionario_id, participacion_previa, anio_participacion, acreditaciones,
        especificacion_acreditacion, comentarios)
-    VALUES ($1,$2,$3,$4,$5,$6)
-    ON CONFLICT (cuestionario_id) DO UPDATE SET
-      participacion_previa = EXCLUDED.participacion_previa,
-      anio_participacion = EXCLUDED.anio_participacion,
-      acreditaciones = EXCLUDED.acreditaciones,
-      especificacion_acreditacion = EXCLUDED.especificacion_acreditacion,
-      comentarios = EXCLUDED.comentarios,
-      actualizado_en = NOW()
-    RETURNING *
+    VALUES (?,?,?,?,?,?)
+    ON DUPLICATE KEY UPDATE
+      participacion_previa = VALUES(participacion_previa),
+      anio_participacion = VALUES(anio_participacion),
+      acreditaciones = VALUES(acreditaciones),
+      especificacion_acreditacion = VALUES(especificacion_acreditacion),
+      comentarios = VALUES(comentarios),
+      actualizado_en = UTC_TIMESTAMP()
   `,
 
   CERRAR_CUESTIONARIO: `
     UPDATE cuestionarios
-    SET estado = 'CERRADO', fecha_cierre = NOW(), actualizado_en = NOW(),
+    SET estado = 'CERRADO', fecha_cierre = UTC_TIMESTAMP(), actualizado_en = UTC_TIMESTAMP(),
         motivo_reapertura = NULL, reapertura_solicitada_en = NULL
-    WHERE id = $1
-    RETURNING *
+    WHERE id = ?
   `,
 
   SOLICITAR_REAPERTURA: `
     UPDATE cuestionarios
-    SET motivo_reapertura = $2, reapertura_solicitada_en = NOW(), actualizado_en = NOW()
-    WHERE id = $1 AND estado = 'CERRADO'
-    RETURNING *
+    SET motivo_reapertura = ?, reapertura_solicitada_en = UTC_TIMESTAMP(), actualizado_en = UTC_TIMESTAMP()
+    WHERE id = ? AND estado = 'CERRADO'
   `,
 
   RESULTADOS_POR_RUBRO: `
     SELECT
       rb.id AS rubro_id, rb.numero, rb.nombre, rb.descripcion,
-      COUNT(res.id)::int AS total_respuestas,
-      COUNT(*) FILTER (WHERE res.valor = 1)::int AS nivel_1,
-      COUNT(*) FILTER (WHERE res.valor = 2)::int AS nivel_2,
-      COUNT(*) FILTER (WHERE res.valor = 3)::int AS nivel_3,
-      COUNT(*) FILTER (WHERE res.valor = 4)::int AS nivel_4,
-      COUNT(*) FILTER (WHERE res.valor = 5)::int AS nivel_5,
+      CAST(COUNT(res.id) AS SIGNED) AS total_respuestas,
+      CAST(SUM(CASE WHEN res.valor = 1 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_1,
+      CAST(SUM(CASE WHEN res.valor = 2 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_2,
+      CAST(SUM(CASE WHEN res.valor = 3 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_3,
+      CAST(SUM(CASE WHEN res.valor = 4 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_4,
+      CAST(SUM(CASE WHEN res.valor = 5 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_5,
       ROUND(AVG(res.valor), 2) AS promedio
     FROM rubros rb
     LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE
-    LEFT JOIN respuestas res ON res.pregunta_id = p.id AND res.cuestionario_id = $1
+    LEFT JOIN respuestas res ON res.pregunta_id = p.id AND res.cuestionario_id = ?
     WHERE rb.activo = TRUE
     GROUP BY rb.id, rb.numero, rb.nombre, rb.descripcion, rb.orden
     ORDER BY rb.orden ASC, rb.numero ASC
@@ -152,7 +156,7 @@ module.exports = {
     FROM respuestas res
     JOIN preguntas p ON p.id = res.pregunta_id
     JOIN rubros rb ON rb.id = p.rubro_id
-    WHERE res.cuestionario_id = $1
+    WHERE res.cuestionario_id = ?
     ORDER BY rb.orden ASC, p.numero ASC
   `,
 
@@ -161,13 +165,13 @@ module.exports = {
       per.id AS periodo_id, per.nombre AS periodo, per.anio, per.numero,
       rb.id AS rubro_id, rb.numero AS rubro_numero, rb.nombre AS rubro_nombre,
       ROUND(AVG(res.valor), 2) AS promedio,
-      COUNT(res.id)::int AS total_respuestas
+      CAST(COUNT(res.id) AS SIGNED) AS total_respuestas
     FROM cuestionarios c
     JOIN periodos per ON per.id = c.periodo_id
     JOIN respuestas res ON res.cuestionario_id = c.id
     JOIN preguntas p ON p.id = res.pregunta_id
     JOIN rubros rb ON rb.id = p.rubro_id
-    WHERE c.institucion_id = $1 AND c.estado = 'CERRADO' AND p.activo = TRUE
+    WHERE c.institucion_id = ? AND c.estado = 'CERRADO' AND p.activo = TRUE
     GROUP BY per.id, per.nombre, per.anio, per.numero, rb.id, rb.numero, rb.nombre
     ORDER BY per.anio ASC, per.numero ASC, rb.numero ASC
   `,
@@ -176,8 +180,8 @@ module.exports = {
     SELECT c.*, per.nombre AS periodo_nombre
     FROM cuestionarios c
     JOIN periodos per ON per.id = c.periodo_id
-    WHERE c.institucion_id = $1 AND c.estado = 'CERRADO'
-    ORDER BY c.fecha_cierre DESC NULLS LAST
+    WHERE c.institucion_id = ? AND c.estado = 'CERRADO'
+    ORDER BY c.fecha_cierre IS NULL, c.fecha_cierre DESC
     LIMIT 1
   `,
 
@@ -195,7 +199,7 @@ module.exports = {
       c.fecha_cierre AS cuestionario_cierre
     FROM periodos per
     LEFT JOIN cuestionarios c
-      ON c.periodo_id = per.id AND c.institucion_id = $1
+      ON c.periodo_id = per.id AND c.institucion_id = ?
     ORDER BY per.anio DESC, per.numero DESC
   `,
 
@@ -205,21 +209,19 @@ module.exports = {
 
   INSERTAR_RESPUESTA: `
     INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
-    VALUES ($1,$2,$3)
-    ON CONFLICT (cuestionario_id, pregunta_id)
-    DO UPDATE SET valor = EXCLUDED.valor, fecha_respuesta = NOW()
+    VALUES (?,?,?)
+    ON DUPLICATE KEY UPDATE valor = VALUES(valor), fecha_respuesta = UTC_TIMESTAMP()
   `,
 
   REAPERTURA_PENDIENTE: `
     SELECT id FROM cuestionarios
-    WHERE id = $1 AND reapertura_solicitada_en IS NOT NULL
+    WHERE id = ? AND reapertura_solicitada_en IS NOT NULL
       AND reapertura_autorizada_en IS NULL AND estado = 'CERRADO'
   `,
 
   RECHAZAR_REAPERTURA: `
     UPDATE cuestionarios
-    SET motivo_reapertura = NULL, reapertura_solicitada_en = NULL, actualizado_en = NOW()
-    WHERE id = $1 AND estado = 'CERRADO'
-    RETURNING id
+    SET motivo_reapertura = NULL, reapertura_solicitada_en = NULL, actualizado_en = UTC_TIMESTAMP()
+    WHERE id = ? AND estado = 'CERRADO'
   `
 };

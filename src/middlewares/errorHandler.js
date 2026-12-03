@@ -11,15 +11,24 @@ const errorHandler = (err, req, res, next) => {
   let mensaje = err.message || 'Error interno del servidor.';
   let codigo = err.codigo || 'ERROR_INTERNO';
 
-  if (err.code === '23505' || err.code === 'ER_DUP_ENTRY') {
+  if (err.code === 'ER_DUP_ENTRY') {
     statusCode = 409;
     mensaje = 'Ya existe un registro con esos datos.';
     codigo = 'REGISTRO_DUPLICADO';
-  } else if (err.code === '23503') {
+  } else if (
+    err.code === 'ER_NO_REFERENCED_ROW_2' ||
+    err.code === 'ER_ROW_IS_REFERENCED_2'
+  ) {
     statusCode = 400;
     mensaje = 'La referencia enviada no existe o está en uso.';
     codigo = 'REFERENCIA_INVALIDA';
-  } else if (err.code === '23514' || err.code === '23502' || err.code === '22P02') {
+  } else if (
+    err.code === 'ER_BAD_NULL_ERROR' ||
+    err.code === 'ER_DATA_TOO_LONG' ||
+    err.code === 'ER_TRUNCATED_WRONG_VALUE' ||
+    err.code === 'WARN_DATA_TRUNCATED' ||
+    err.code === 'ER_WARN_DATA_OUT_OF_RANGE'
+  ) {
     statusCode = 400;
     mensaje = 'Alguno de los datos enviados no es válido.';
     codigo = 'DATOS_INVALIDOS';

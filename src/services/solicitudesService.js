@@ -59,7 +59,7 @@ class SolicitudesService {
                 s.nombre AS subsistema_nombre, s.activo AS subsistema_activo
          FROM instituciones i
          JOIN subsistemas s ON s.id = i.subsistema_id
-         WHERE i.id = $1`,
+         WHERE i.id = ?`,
         [institucionId]
       );
       const institucion = instituciones[0];
@@ -79,7 +79,7 @@ class SolicitudesService {
       }
 
       const { rows: existentes } = await db.query(
-        'SELECT id FROM usuarios WHERE LOWER(email) = LOWER($1) LIMIT 1',
+        'SELECT id FROM usuarios WHERE LOWER(email) = LOWER(?) LIMIT 1',
         [email]
       );
       if (existentes.length > 0) {
@@ -91,7 +91,7 @@ class SolicitudesService {
       }
 
       const { rows: pendientes } = await db.query(
-        'SELECT id, folio FROM solicitudes_acceso WHERE LOWER(email) = LOWER($1) AND estado = $2 LIMIT 1',
+        'SELECT id, folio FROM solicitudes_acceso WHERE LOWER(email) = LOWER(?) AND estado = ? LIMIT 1',
         [email, 'PENDIENTE']
       );
       if (pendientes.length > 0) {
@@ -114,7 +114,7 @@ class SolicitudesService {
       });
       claveDocumento = subido.clave;
 
-      const { rows } = await db.query(queries.INSERTAR, [
+      const insertado = await db.query(queries.INSERTAR, [
         folio,
         nombre,
         titulo,
@@ -128,6 +128,7 @@ class SolicitudesService {
         archivo.originalname.slice(0, 255),
         archivo.mimetype || null
       ]);
+      const { rows } = await db.query(queries.POR_ID, [insertado.insertId]);
       const solicitud = rows[0];
 
       // Correos informativos (no bloquean la operación).
@@ -190,32 +191,28 @@ class SolicitudesService {
 
     const condiciones = [];
     const parametros = [];
-    let i = 1;
 
     if (estado) {
       if (!['PENDIENTE', 'APROBADA', 'RECHAZADA'].includes(estado)) {
         throw new AppError(400, 'El estado del filtro no es válido.', 'FILTRO_INVALIDO');
       }
-      condiciones.push(`sa.estado = $${i}`);
+      condiciones.push('sa.estado = ?');
       parametros.push(estado);
-      i += 1;
     }
     if (subsistemaId) {
-      condiciones.push(`sa.subsistema_id = $${i}`);
+      condiciones.push('sa.subsistema_id = ?');
       parametros.push(subsistemaId);
-      i += 1;
     }
     if (institucionId) {
-      condiciones.push(`sa.institucion_id = $${i}`);
+      condiciones.push('sa.institucion_id = ?');
       parametros.push(institucionId);
-      i += 1;
     }
     if (busqueda) {
       condiciones.push(
-        `(sa.nombre_completo ILIKE $${i} OR sa.email ILIKE $${i} OR sa.folio ILIKE $${i} OR i.nombre ILIKE $${i})`
+        '(sa.nombre_completo LIKE ? OR sa.email LIKE ? OR sa.folio LIKE ? OR i.nombre LIKE ?)'
       );
-      parametros.push(`%${busqueda.replace(/[%_]/g, '')}%`);
-      i += 1;
+      const patron = `%${busqueda.replace(/[%_]/g, '')}%`;
+      parametros.push(patron, patron, patron, patron);
     }
 
     const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : '';
@@ -226,10 +223,10 @@ class SolicitudesService {
 
     const { rows: resumen } = await db.query(`
       SELECT
-        COUNT(*)::int AS total,
-        COUNT(*) FILTER (WHERE estado = 'PENDIENTE')::int AS pendientes,
-        COUNT(*) FILTER (WHERE estado = 'APROBADA')::int AS aprobadas,
-        COUNT(*) FILTER (WHERE estado = 'RECHAZADA')::int AS rechazadas
+        CAST(COUNT(*) AS SIGNED) AS total,
+        CAST(SUM(CASE WHEN estado = 'PENDIENTE' THEN 1 ELSE 0 END) AS SIGNED) AS pendientes,
+        CAST(SUM(CASE WHEN estado = 'APROBADA' THEN 1 ELSE 0 END) AS SIGNED) AS aprobadas,
+        CAST(SUM(CASE WHEN estado = 'RECHAZADA' THEN 1 ELSE 0 END) AS SIGNED) AS rechazadas
       FROM solicitudes_acceso
     `);
 
@@ -238,7 +235,7 @@ class SolicitudesService {
 
   async obtenerPorId(id) {
     const solicitudId = exigirEntero(id, 'solicitud', { min: 1 });
-    const { rows } = await db.query(`${queries.SELECT_BASE} WHERE sa.id = $1`, [solicitudId]);
+    const { rows } = await db.query(`${queries.SELECT_BASE} WHERE sa.id = ?`, [solicitudId]);
     if (rows.length === 0) {
       throw new AppError(404, 'Solicitud no encontrada.', 'SOLICITUD_NO_ENCONTRADA');
     }
@@ -282,7 +279,7 @@ class SolicitudesService {
       }
 
       const { rows: usuarios } = await cliente.query(
-        'SELECT id FROM usuarios WHERE LOWER(email) = LOWER($1)',
+        'SELECT id FROM usuarios WHERE LOWER(email) = LOWER(?)',
         [solicitud.email]
       );
       if (usuarios.length > 0) {
@@ -293,7 +290,7 @@ class SolicitudesService {
         );
       }
 
-      const { rows: creado } = await cliente.query(queries.INSERTAR_USUARIO, [
+      const creado = await cliente.query(queries.INSERTAR_USUARIO, [
         solicitud.nombre_completo,
         solicitud.titulo,
         solicitud.cargo,
@@ -304,24 +301,29 @@ class SolicitudesService {
         solicitud.subsistema_id,
         solicitud.institucion_id
       ]);
-      const usuario = creado[0];
+      const usuario = {
+        id: creado.insertId,
+        nombre_completo: solicitud.nombre_completo,
+        titulo: solicitud.titulo,
+        cargo: solicitud.cargo,
+        email: solicitud.email,
+        rol: 'INSTITUCION',
+        subsistema_id: solicitud.subsistema_id,
+        institucion_id: solicitud.institucion_id
+      };
 
-      const { rows: actualizada } = await cliente.query(queries.APROBAR, [
-        solicitudId,
-        usuario.id,
-        adminId,
-        null
-      ]);
+      await cliente.query(queries.APROBAR, [usuario.id, adminId, null, solicitudId]);
+      const { rows: actualizada } = await cliente.query(queries.POR_ID, [solicitudId]);
 
       const { rows: institucion } = await cliente.query(
         `SELECT i.nombre AS institucion_nombre, s.nombre AS subsistema_nombre
-         FROM instituciones i JOIN subsistemas s ON s.id = i.subsistema_id WHERE i.id = $1`,
+         FROM instituciones i JOIN subsistemas s ON s.id = i.subsistema_id WHERE i.id = ?`,
         [solicitud.institucion_id]
       );
 
       await cliente.query(
         `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES ($1,'SOLICITUD_APROBADA','solicitudes_acceso',$2,$3)`,
+         VALUES (?,'SOLICITUD_APROBADA','solicitudes_acceso',?,?)`,
         [adminId, solicitudId, JSON.stringify({ folio: solicitud.folio, usuario_id: usuario.id })]
       );
 
@@ -373,20 +375,17 @@ class SolicitudesService {
         throw new AppError(409, 'La solicitud ya fue revisada.', 'SOLICITUD_YA_REVISADA');
       }
 
-      const { rows: actualizada } = await cliente.query(queries.RECHAZAR, [
-        solicitudId,
-        texto,
-        adminId
-      ]);
+      await cliente.query(queries.RECHAZAR, [solicitudId, texto, adminId]);
+      const { rows: actualizada } = await cliente.query(queries.POR_ID, [solicitudId]);
 
       const { rows: contexto } = await cliente.query(
-        `SELECT i.nombre AS institucion_nombre FROM instituciones i WHERE i.id = $1`,
+        `SELECT i.nombre AS institucion_nombre FROM instituciones i WHERE i.id = ?`,
         [solicitud.institucion_id]
       );
 
       await cliente.query(
         `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES ($1,'SOLICITUD_RECHAZADA','solicitudes_acceso',$2,$3)`,
+         VALUES (?,'SOLICITUD_RECHAZADA','solicitudes_acceso',?,?)`,
         [adminId, solicitudId, JSON.stringify({ folio: solicitud.folio, motivo: texto })]
       );
 

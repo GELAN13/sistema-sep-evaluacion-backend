@@ -85,16 +85,16 @@ class EvaluacionService {
     let cuestionario = existentes[0] || null;
 
     if (!cuestionario && periodo.estado === 'ABIERTO') {
-      const { rows } = await db.query(queries.CREAR_CUESTIONARIO, [
+      const creado = await db.query(queries.CREAR_CUESTIONARIO, [
         institucion.id,
         periodo.id,
         usuario.id,
         `${usuario.titulo || ''} ${usuario.nombre_completo}`.trim(),
         usuario.cargo || 'Responsable institucional'
       ]);
-      if (rows.length > 0) {
-        const { rows: creado } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
-        cuestionario = creado[0] || null;
+      if (creado.insertId) {
+        const { rows: nuevo } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
+        cuestionario = nuevo[0] || null;
         await bitacora.registrar({
           usuarioId: usuario.id,
           accion: 'CUESTIONARIO_INICIADO',
@@ -190,18 +190,18 @@ class EvaluacionService {
     let cuestionario = rows[0];
 
     if (!cuestionario) {
-      const { rows: creado } = await db.query(queries.CREAR_CUESTIONARIO, [
+      await db.query(queries.CREAR_CUESTIONARIO, [
         institucion.id,
         periodo.id,
         usuario.id,
         `${usuario.titulo || ''} ${usuario.nombre_completo}`.trim(),
         usuario.cargo || 'Responsable institucional'
       ]);
-      if (creado.length === 0) {
-        throw new AppError(409, 'No fue posible iniciar el cuestionario.', 'CUESTIONARIO_EXISTENTE');
-      }
       const { rows: nuevo } = await db.query(queries.CUESTIONARIO, [institucion.id, periodo.id]);
       cuestionario = nuevo[0];
+      if (!cuestionario) {
+        throw new AppError(409, 'No fue posible iniciar el cuestionario.', 'CUESTIONARIO_EXISTENTE');
+      }
     }
 
     if (cuestionario.estado === 'CERRADO') {
@@ -214,13 +214,14 @@ class EvaluacionService {
       idAviso = avisos[0]?.id || null;
     }
 
-    const { rows: actualizado } = await db.query(queries.ACTUALIZAR_AVISO_ACEPTADO, [
-      cuestionario.id,
+    await db.query(queries.ACTUALIZAR_AVISO_ACEPTADO, [
       idAviso,
       usuario.id,
       `${usuario.titulo || ''} ${usuario.nombre_completo}`.trim(),
-      usuario.cargo || 'Responsable institucional'
+      usuario.cargo || 'Responsable institucional',
+      cuestionario.id
     ]);
+    const { rows: actualizado } = await db.query(queries.CUESTIONARIO_POR_ID, [cuestionario.id]);
 
     await bitacora.registrar({
       usuarioId: usuario.id,
@@ -294,7 +295,7 @@ class EvaluacionService {
       }
       if (cuestionario.estado === 'EN_CAPTURA') {
         await cliente.query(
-          "UPDATE cuestionarios SET estado = 'ABIERTO', actualizado_en = NOW() WHERE id = $1",
+          "UPDATE cuestionarios SET estado = 'ABIERTO', actualizado_en = UTC_TIMESTAMP() WHERE id = ?",
           [cuestionario.id]
         );
       }
@@ -353,7 +354,7 @@ class EvaluacionService {
       ? exigirTexto(datos.comentarios, 'comentarios', { min: 5, max: 2000 })
       : null;
 
-    const { rows: externa } = await db.query(queries.UPSERT_EVALUACION_EXTERNA, [
+    await db.query(queries.UPSERT_EVALUACION_EXTERNA, [
       cuestionario.id,
       participacion === true,
       anio,
@@ -361,6 +362,7 @@ class EvaluacionService {
       especificacion,
       comentarios
     ]);
+    const { rows: externa } = await db.query(queries.EVALUACION_EXTERNA, [cuestionario.id]);
 
     await bitacora.registrar({
       usuarioId: usuario.id,
@@ -404,7 +406,8 @@ class EvaluacionService {
       );
     }
 
-    const { rows: cerrado } = await db.query(queries.CERRAR_CUESTIONARIO, [cuestionario.id]);
+    await db.query(queries.CERRAR_CUESTIONARIO, [cuestionario.id]);
+    const { rows: cerrado } = await db.query(queries.CUESTIONARIO_POR_ID, [cuestionario.id]);
     await bitacora.registrar({
       usuarioId: usuario.id,
       accion: 'CUESTIONARIO_CERRADO',
@@ -453,7 +456,8 @@ class EvaluacionService {
       throw new AppError(409, 'Ya existe una solicitud de reapertura pendiente.', 'REAPERTURA_PENDIENTE');
     }
 
-    const { rows: actualizado } = await db.query(queries.SOLICITAR_REAPERTURA, [cuestionario.id, texto]);
+    await db.query(queries.SOLICITAR_REAPERTURA, [texto, cuestionario.id]);
+    const { rows: actualizado } = await db.query(queries.CUESTIONARIO_POR_ID, [cuestionario.id]);
     await bitacora.registrar({
       usuarioId: usuario.id,
       accion: 'REAPERTURA_SOLICITADA',

@@ -2,7 +2,7 @@
 
 Esta guía explica cómo instalar y ejecutar el sistema completo:
 
-- **PostgreSQL 17** para la base de datos.
+- **MySQL** (contenedor Docker `sep-equipo`, puerto `32768`) para la base de datos.
 - **MinIO** para guardar los documentos de validación institucional.
 - **Backend Node.js/Express** en el puerto `4000`.
 - **Frontend React/Vite** en el puerto `5173`.
@@ -20,18 +20,20 @@ Esta guía explica cómo instalar y ejecutar el sistema completo:
 | Componente | Versión / ubicación |
 |---|---|
 | Node.js | 20 o superior (`node -v`) |
-| PostgreSQL | 17, en `C:\Program Files\PostgreSQL\17` |
-| MinIO | `C:\Users\serviciosg3\Desktop\MinIO\minio.exe` |
+| Docker Desktop | Requerido para el contenedor MySQL `sep-equipo` |
+| MySQL | Contenedor `sep-equipo` (`mysql:latest`), puerto host `32768` |
+| MinIO | Contenedor `minio-server` o `C:\Users\serviciosg3\Desktop\MinIO\minio.exe` |
 | Navegador | Chrome, Edge o Firefox |
 
-Comprueba Node y PostgreSQL:
+Comprueba Node, Docker y MySQL:
 
 ```powershell
 node -v
-& "C:\Program Files\PostgreSQL\17\bin\pg_isready.exe" -h 127.0.0.1 -p 5432
+docker --version
+docker exec sep-equipo mysqladmin ping -h 127.0.0.1 -uroot -psecret --silent
 ```
 
-La respuesta debe ser `127.0.0.1:5432 - aceptando conexiones`.
+La última orden debe terminar sin errores (`mysqld is alive`).
 
 ---
 
@@ -60,10 +62,11 @@ Valores principales:
 
 ```env
 DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_USER=postgres
-DB_PASSWORD=postgres
+DB_PORT=32768
+DB_USER=root
+DB_PASSWORD=secret
 DB_NAME=sistema_sep_evaluacion
+DB_CONNECTION_LIMIT=10
 
 MINIO_ENDPOINT=127.0.0.1
 MINIO_PORT=9000
@@ -90,7 +93,7 @@ Deja esa ventana abierta. Comprueba:
 
 ### 2.4 Crear la base de datos y cargar los datos
 
-Con PostgreSQL encendido:
+Con MySQL (Docker) encendido:
 
 ```powershell
 cd C:\Users\serviciosg3\sistema-sep-evaluacion-backend
@@ -100,10 +103,10 @@ npm.cmd run db:setup
 Este comando:
 
 1. Crea la base `sistema_sep_evaluacion` si no existe.
-2. Aplica el esquema PostgreSQL.
+2. Aplica el esquema MySQL.
 3. Carga catálogos, los 7 rubros con 35 reactivos, periodos, aviso de privacidad, usuarios y datos de demostración.
 
-> **Importante:** `db:setup` reinicia el esquema. Úsalo en la instalación inicial o cuando quieras volver a los datos de demostración. Para conservar información real usa respaldos `pg_dump`.
+> **Importante:** `db:setup` reinicia el esquema. Úsalo en la instalación inicial o cuando quieras volver a los datos de demostración. Para conservar información real usa respaldos `mysqldump`.
 
 Verifica la carga:
 
@@ -125,7 +128,7 @@ Debe responder:
         Bucket: sistema-sep-documentos
 ```
 
-El bucket es privado. Los documentos solo se descargan mediante el endpoint autenticado de la API.
+El bucket es privado. Los documentos solo se consultan mediante el endpoint autenticado de la API.
 
 ---
 
@@ -141,8 +144,8 @@ C:\Users\serviciosg3\sistema-sep-evaluacion-backend\iniciar-sistema.bat
 
 El script:
 
-1. Verifica PostgreSQL e intenta iniciar el servicio si está detenido.
-2. Verifica MinIO y lo inicia si es necesario.
+1. Verifica el contenedor MySQL `sep-equipo` y lo inicia si está detenido.
+2. Verifica MinIO (contenedor o binario local) y lo inicia si es necesario.
 3. Abre el backend en una ventana.
 4. Abre el frontend en otra ventana.
 5. Abre el navegador en <http://localhost:5173>.
@@ -308,9 +311,8 @@ verificación en dos pasos o si detecta un inicio de sesión no habitual.
 ### 5.6 Revisar los correos registrados
 
 ```powershell
-$env:PGPASSWORD='postgres'
-& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h 127.0.0.1 -U postgres `
-  -d sistema_sep_evaluacion -c "SELECT id, destinatario, asunto, modo, estado, error, creado_en FROM correos ORDER BY id DESC LIMIT 20;"
+docker exec sep-equipo mysql -uroot -psecret `
+  -e "USE sistema_sep_evaluacion; SELECT id, destinatario, asunto, modo, estado, error, creado_en FROM correos ORDER BY id DESC LIMIT 20;"
 ```
 
 Estados posibles:
@@ -328,7 +330,7 @@ Estados posibles:
 - Formatos permitidos: PDF, JPG, PNG y WEBP.
 - Tamaño máximo: 8 MB (`MAX_UPLOAD_MB`).
 - La base de datos guarda la clave del objeto en `solicitudes_acceso.documento_archivo`.
-- La descarga se hace por `GET /api/admin/solicitudes/:id/documento` con token de administrador.
+- La previsualización se hace por `GET /api/admin/solicitudes/:id/documento` con token de administrador. El documento se muestra en una pestaña nueva (PDF o imagen), sin forzar su descarga.
 
 Puedes ver los objetos desde la consola de MinIO en <http://127.0.0.1:9001>.
 
@@ -341,7 +343,7 @@ Si MinIO está apagado:
 
 ## 7. Prueba automática de integración
 
-Con PostgreSQL, MinIO y el backend encendidos:
+Con MySQL (Docker), MinIO y el backend encendidos:
 
 ```powershell
 cd C:\Users\serviciosg3\sistema-sep-evaluacion-backend
@@ -350,10 +352,10 @@ node scripts\prueba-integracion.js
 
 La prueba verifica:
 
-- Salud de PostgreSQL y MinIO.
+- Salud de MySQL y MinIO.
 - Login de los cinco roles.
 - Registro público con carga real a MinIO.
-- Descarga del documento desde MinIO.
+- Lectura y previsualización del documento desde MinIO.
 - Aprobación con correo simulado y acceso con la contraseña temporal.
 - Aviso de privacidad, 35 reactivos, apartado 8, cierre inmutable y reapertura.
 - Tableros principal, consulta y subsistema.
@@ -368,20 +370,17 @@ Resultado esperado: `TODO CORRECTO`.
 ### Crear un respaldo
 
 ```powershell
-$env:PGPASSWORD='postgres'
-& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" -h 127.0.0.1 -U postgres `
-  -d sistema_sep_evaluacion -Fc -f "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.dump"
+docker exec sep-equipo mysqldump -uroot -psecret --databases sistema_sep_evaluacion `
+  > "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.sql"
 ```
 
 ### Restaurar un respaldo
 
 ```powershell
-$env:PGPASSWORD='postgres'
-& "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe" -h 127.0.0.1 -U postgres `
-  -d sistema_sep_evaluacion --clean --if-exists "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.dump"
+Get-Content "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.sql" | docker exec -i sep-equipo mysql -uroot -psecret
 ```
 
-Los documentos de MinIO no van dentro del respaldo de PostgreSQL. Para respaldarlos, copia la carpeta `C:\Users\serviciosg3\Desktop\MinIO\datos` o usa `mc mirror`.
+Los documentos de MinIO no van dentro del respaldo de MySQL. Para respaldarlos, copia el volumen `minio_data` o usa `mc mirror`.
 
 ---
 
@@ -389,7 +388,7 @@ Los documentos de MinIO no van dentro del respaldo de PostgreSQL. Para respaldar
 
 | Problema | Solución |
 |---|---|
-| `ECONNREFUSED 5432` | Inicia el servicio de PostgreSQL: `net start postgresql-x64-17` |
+| `ECONNREFUSED 32768` | Inicia el contenedor MySQL: `docker start sep-equipo` (o ejecuta `iniciar-mysql.bat`) |
 | `password authentication failed` | Revisa `DB_USER` y `DB_PASSWORD` en `backend\.env` |
 | `El puerto 4000 ya está en uso` | Cierra el proceso anterior o cambia `PORT` en `.env` |
 | `El puerto 5173 ya está en uso` | Cierra la otra instancia de Vite |
@@ -405,7 +404,7 @@ Los documentos de MinIO no van dentro del respaldo de PostgreSQL. Para respaldar
 
 ```text
 backend/
-├── database/schema.sql              Esquema PostgreSQL
+├── database/schema.sql              Esquema MySQL
 ├── scripts/setup-db.js              Crea la base y carga datos
 ├── scripts/seed.js                  Datos iniciales y de demostración
 ├── scripts/setup-minio.js           Crea/verifica el bucket
@@ -414,6 +413,7 @@ backend/
 ├── src/services/documentosService.js Subida, descarga y borrado de documentos
 ├── src/services/evaluacionService.js Cuestionario, cierre, reapertura y resultados
 ├── src/services/reportesService.js  Exportación XLSX
+├── iniciar-mysql.bat                Inicia/crea el contenedor MySQL
 ├── iniciar-sistema.bat              Arranque diario
 └── instalar-sistema.bat             Instalación inicial
 ```

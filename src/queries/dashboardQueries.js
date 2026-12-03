@@ -3,7 +3,7 @@
  *
  * El alcance por rol se resuelve en el servicio y se traduce a filtros fijos.
  * Los nombres de columna provienen de un catálogo interno, nunca del cliente,
- * y los valores siempre viajan como parámetros de PostgreSQL.
+ * y los valores siempre viajan como parámetros de MySQL.
  */
 
 const COLUMNAS_FILTRO = {
@@ -18,14 +18,12 @@ const COLUMNAS_FILTRO = {
 const construirBase = (periodoId, alcance = {}) => {
   const condiciones = [];
   const parametros = [periodoId];
-  let indice = 2;
 
   for (const [campo, columna] of Object.entries(COLUMNAS_FILTRO)) {
     const valor = alcance[campo];
     if (valor === null || valor === undefined || valor === '') continue;
-    condiciones.push(`${columna} $${indice}`);
+    condiciones.push(`${columna} ?`);
     parametros.push(valor);
-    indice += 1;
   }
 
   const whereExtra = condiciones.length ? `AND ${condiciones.join(' AND ')}` : '';
@@ -44,7 +42,7 @@ const construirBase = (periodoId, alcance = {}) => {
         s.control_detalle,
         CASE
           WHEN s.tipo_control = 'PRIVADA' THEN 'Particular'
-          WHEN s.control_detalle ILIKE '%Federal%' THEN 'Federal'
+          WHEN s.control_detalle LIKE '%Federal%' THEN 'Federal'
           ELSE 'Estatal'
         END AS sostenimiento,
         c.id AS cuestionario_id,
@@ -53,7 +51,7 @@ const construirBase = (periodoId, alcance = {}) => {
       FROM instituciones i
       JOIN subsistemas s ON s.id = i.subsistema_id
       LEFT JOIN cuestionarios c
-        ON c.institucion_id = i.id AND c.periodo_id = $1
+        ON c.institucion_id = i.id AND c.periodo_id = ?
       WHERE i.activo = TRUE AND s.activo = TRUE
       ${whereExtra}
     )`;
@@ -64,16 +62,16 @@ const construirBase = (periodoId, alcance = {}) => {
 const CONSULTAS = {
   RESUMEN: `
     SELECT
-      COUNT(*)::int AS total_instituciones,
-      COUNT(*) FILTER (WHERE cuestionario_estado = 'CERRADO')::int AS respondidas,
-      COUNT(*) FILTER (WHERE cuestionario_estado IN ('EN_CAPTURA','ABIERTO','REABIERTO'))::int AS en_proceso,
-      COUNT(*) FILTER (WHERE cuestionario_estado IS NULL)::int AS pendientes,
-      COUNT(*) FILTER (WHERE sostenimiento = 'Estatal')::int AS total_estatal,
-      COUNT(*) FILTER (WHERE sostenimiento = 'Estatal' AND cuestionario_estado = 'CERRADO')::int AS estatal_respondidas,
-      COUNT(*) FILTER (WHERE sostenimiento = 'Federal')::int AS total_federal,
-      COUNT(*) FILTER (WHERE sostenimiento = 'Federal' AND cuestionario_estado = 'CERRADO')::int AS federal_respondidas,
-      COUNT(*) FILTER (WHERE sostenimiento = 'Particular')::int AS total_particular,
-      COUNT(*) FILTER (WHERE sostenimiento = 'Particular' AND cuestionario_estado = 'CERRADO')::int AS particular_respondidas,
+      CAST(COUNT(*) AS SIGNED) AS total_instituciones,
+      CAST(SUM(CASE WHEN cuestionario_estado = 'CERRADO' THEN 1 ELSE 0 END) AS SIGNED) AS respondidas,
+      CAST(SUM(CASE WHEN cuestionario_estado IN ('EN_CAPTURA','ABIERTO','REABIERTO') THEN 1 ELSE 0 END) AS SIGNED) AS en_proceso,
+      CAST(SUM(CASE WHEN cuestionario_estado IS NULL THEN 1 ELSE 0 END) AS SIGNED) AS pendientes,
+      CAST(SUM(CASE WHEN sostenimiento = 'Estatal' THEN 1 ELSE 0 END) AS SIGNED) AS total_estatal,
+      CAST(SUM(CASE WHEN sostenimiento = 'Estatal' AND cuestionario_estado = 'CERRADO' THEN 1 ELSE 0 END) AS SIGNED) AS estatal_respondidas,
+      CAST(SUM(CASE WHEN sostenimiento = 'Federal' THEN 1 ELSE 0 END) AS SIGNED) AS total_federal,
+      CAST(SUM(CASE WHEN sostenimiento = 'Federal' AND cuestionario_estado = 'CERRADO' THEN 1 ELSE 0 END) AS SIGNED) AS federal_respondidas,
+      CAST(SUM(CASE WHEN sostenimiento = 'Particular' THEN 1 ELSE 0 END) AS SIGNED) AS total_particular,
+      CAST(SUM(CASE WHEN sostenimiento = 'Particular' AND cuestionario_estado = 'CERRADO' THEN 1 ELSE 0 END) AS SIGNED) AS particular_respondidas,
       (
         SELECT ROUND(AVG(r.valor), 2)
         FROM respuestas r
@@ -81,7 +79,7 @@ const CONSULTAS = {
         WHERE bb.cuestionario_estado = 'CERRADO'
       ) AS promedio_global,
       (
-        SELECT COUNT(*)::int
+        SELECT CAST(COUNT(*) AS SIGNED)
         FROM respuestas r
         JOIN base bb ON bb.cuestionario_id = r.cuestionario_id
         WHERE bb.cuestionario_estado = 'CERRADO'
@@ -95,12 +93,12 @@ const CONSULTAS = {
       rb.numero,
       rb.nombre,
       rb.descripcion,
-      COUNT(r.valor)::int AS total_respuestas,
-      COUNT(*) FILTER (WHERE r.valor = 1)::int AS nivel_1,
-      COUNT(*) FILTER (WHERE r.valor = 2)::int AS nivel_2,
-      COUNT(*) FILTER (WHERE r.valor = 3)::int AS nivel_3,
-      COUNT(*) FILTER (WHERE r.valor = 4)::int AS nivel_4,
-      COUNT(*) FILTER (WHERE r.valor = 5)::int AS nivel_5,
+      CAST(COUNT(r.valor) AS SIGNED) AS total_respuestas,
+      CAST(SUM(CASE WHEN r.valor = 1 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_1,
+      CAST(SUM(CASE WHEN r.valor = 2 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_2,
+      CAST(SUM(CASE WHEN r.valor = 3 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_3,
+      CAST(SUM(CASE WHEN r.valor = 4 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_4,
+      CAST(SUM(CASE WHEN r.valor = 5 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_5,
       ROUND(AVG(r.valor), 2) AS promedio
     FROM rubros rb
     LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE
@@ -117,10 +115,22 @@ const CONSULTAS = {
 
   DESGLOSE_ENTIDADES: `
     SELECT
-      b.*,
-      COUNT(r.valor)::int AS total_respuestas,
+      b.institucion_id,
+      b.institucion_nombre,
+      b.clave_cct,
+      b.municipio,
+      b.subsistema_id,
+      b.subsistema_nombre,
+      b.region,
+      b.tipo_control,
+      b.control_detalle,
+      b.sostenimiento,
+      b.cuestionario_id,
+      b.cuestionario_estado,
+      b.fecha_cierre,
+      CAST(COUNT(r.valor) AS SIGNED) AS total_respuestas,
       ROUND(AVG(r.valor), 2) AS promedio_general,
-      (SELECT COUNT(*)::int FROM preguntas WHERE activo = TRUE) AS total_reactivos,
+      (SELECT CAST(COUNT(*) AS SIGNED) FROM preguntas WHERE activo = TRUE) AS total_reactivos,
       CASE
         WHEN b.cuestionario_id IS NULL THEN 0
         ELSE ROUND(
@@ -136,7 +146,7 @@ const CONSULTAS = {
       b.subsistema_id, b.subsistema_nombre, b.region, b.tipo_control,
       b.control_detalle, b.sostenimiento, b.cuestionario_id,
       b.cuestionario_estado, b.fecha_cierre
-    ORDER BY (b.cuestionario_estado = 'CERRADO') DESC, AVG(r.valor) DESC NULLS LAST, b.institucion_nombre ASC
+    ORDER BY (b.cuestionario_estado = 'CERRADO') DESC, AVG(r.valor) IS NULL, AVG(r.valor) DESC, b.institucion_nombre ASC
   `,
 
   DISTRIBUCION_PREGUNTAS: `
@@ -147,12 +157,12 @@ const CONSULTAS = {
       p.id AS pregunta_id,
       p.numero AS pregunta_numero,
       p.texto,
-      COUNT(r.valor)::int AS total_respuestas,
-      COUNT(*) FILTER (WHERE r.valor = 1)::int AS nivel_1,
-      COUNT(*) FILTER (WHERE r.valor = 2)::int AS nivel_2,
-      COUNT(*) FILTER (WHERE r.valor = 3)::int AS nivel_3,
-      COUNT(*) FILTER (WHERE r.valor = 4)::int AS nivel_4,
-      COUNT(*) FILTER (WHERE r.valor = 5)::int AS nivel_5,
+      CAST(COUNT(r.valor) AS SIGNED) AS total_respuestas,
+      CAST(SUM(CASE WHEN r.valor = 1 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_1,
+      CAST(SUM(CASE WHEN r.valor = 2 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_2,
+      CAST(SUM(CASE WHEN r.valor = 3 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_3,
+      CAST(SUM(CASE WHEN r.valor = 4 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_4,
+      CAST(SUM(CASE WHEN r.valor = 5 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_5,
       ROUND(AVG(r.valor), 2) AS promedio
     FROM preguntas p
     JOIN rubros rb ON rb.id = p.rubro_id
@@ -171,7 +181,7 @@ const CONSULTAS = {
     SELECT
       n.valor,
       n.descripcion,
-      COUNT(r.valor)::int AS total
+      CAST(COUNT(r.valor) AS SIGNED) AS total
     FROM niveles_madurez n
     LEFT JOIN (
       SELECT res.valor
@@ -210,14 +220,12 @@ const CONSULTAS = {
 const construirHistorico = (alcance = {}) => {
   const condiciones = [];
   const parametros = [];
-  let indice = 1;
 
   for (const [campo, columna] of Object.entries(COLUMNAS_FILTRO)) {
     const valor = alcance[campo];
     if (valor === null || valor === undefined || valor === '') continue;
-    condiciones.push(`AND ${columna} $${indice}`);
+    condiciones.push(`AND ${columna} ?`);
     parametros.push(valor);
-    indice += 1;
   }
 
   const filtro = condiciones.join(' ');
@@ -241,7 +249,7 @@ const construirHistorico = (alcance = {}) => {
             ${filtro}
         ) AS promedio,
         (
-          SELECT COUNT(*)::int
+          SELECT CAST(COUNT(*) AS SIGNED)
           FROM respuestas res
           JOIN cuestionarios c ON c.id = res.cuestionario_id
           JOIN instituciones i ON i.id = c.institucion_id
@@ -253,7 +261,9 @@ const construirHistorico = (alcance = {}) => {
       FROM periodos per
       ORDER BY per.anio ASC, per.numero ASC
     `,
-    parametros
+    // El filtro aparece una vez en cada subconsulta; MySQL numera los
+    // marcadores de forma posicional, por eso se duplican los parámetros.
+    parametros: [...parametros, ...parametros]
   };
 };
 
