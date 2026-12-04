@@ -150,3 +150,16 @@ echo.
 echo Siguiente paso: ejecuta iniciar-sistema.bat
 echo.
 pause
+exit /b 0
+
+:minio_activo
+powershell -NoProfile -Command "if (Get-NetTCPConnection -LocalPort 9000 -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"
+exit /b %errorlevel%
+
+:esperar_minio
+for /L %%i in (1,1,20) do (
+  call :minio_activo
+  if not errorlevel 1 exit /b 0
+  timeout /t 1 /nobreak >nul
+)
+exit /b 1

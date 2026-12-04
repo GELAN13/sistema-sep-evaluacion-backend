@@ -2,8 +2,8 @@
 
 Esta guía explica cómo instalar y ejecutar el sistema completo:
 
-- **MySQL** (contenedor Docker `sep-equipo`, puerto `32768`) para la base de datos.
-- **MinIO** para guardar los documentos de validación institucional.
+- **MySQL** (Docker en `32768` o instalación local en `3306`) para la base de datos.
+- **MinIO** (Docker o instalación local, puerto `9000`) para guardar los documentos de validación institucional.
 - **Backend Node.js/Express** en el puerto `4000`.
 - **Frontend React/Vite** en el puerto `5173`.
 
@@ -20,20 +20,23 @@ Esta guía explica cómo instalar y ejecutar el sistema completo:
 | Componente | Versión / ubicación |
 |---|---|
 | Node.js | 20 o superior (`node -v`) |
-| Docker Desktop | Requerido para el contenedor MySQL `sep-equipo` |
-| MySQL | Contenedor `sep-equipo` (`mysql:latest`), puerto host `32768` |
-| MinIO | Contenedor `minio-server` o `C:\Users\serviciosg3\Desktop\MinIO\minio.exe` |
+| MySQL | Docker (`sep-equipo`, puerto `32768`) **o** instalación local (puerto `3306`) |
+| MinIO | Docker (`minio-server`) **o** `C:\Users\serviciosg3\Desktop\MinIO\minio.exe`, puerto `9000` |
+| Docker Desktop | Opcional: solo si usarás MySQL o MinIO en contenedor |
 | Navegador | Chrome, Edge o Firefox |
 
-Comprueba Node, Docker y MySQL:
+Comprueba Node y, según el modo, MySQL:
 
 ```powershell
 node -v
 docker --version
+# MySQL en Docker
 docker exec sep-equipo mysqladmin ping -h 127.0.0.1 -uroot -psecret --silent
+# MySQL local
+mysqladmin ping -h 127.0.0.1 -P3306 -uroot -p
 ```
 
-La última orden debe terminar sin errores (`mysqld is alive`).
+La comprobación de MySQL debe terminar sin errores (`mysqld is alive`).
 
 ---
 
@@ -75,6 +78,16 @@ MINIO_SECRET_KEY=minioadmin
 MINIO_BUCKET=sistema-sep-documentos
 ```
 
+**MySQL local (sin Docker):** deja `DB_PORT=3306` y escribe el usuario y la contraseña de tu instalación. Si prefieres no tocar el puerto, la API también prueba `3306` cuando `32768` no responde.
+
+```env
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=tu_contrasena_local
+```
+
+**MinIO local o en Docker:** las credenciales deben coincidir con `MINIO_ACCESS_KEY` y `MINIO_SECRET_KEY`. `iniciar-minio.bat` toma esos valores del `.env` y arranca MinIO local con ellos.
+
 ### 2.3 Iniciar MinIO
 
 MinIO debe estar encendido **antes** de registrar solicitudes, porque ahí se guardan los documentos de validación.
@@ -93,7 +106,7 @@ Deja esa ventana abierta. Comprueba:
 
 ### 2.4 Crear la base de datos y cargar los datos
 
-Con MySQL (Docker) encendido:
+Con MySQL encendido (Docker o instalación local):
 
 ```powershell
 cd C:\Users\serviciosg3\sistema-sep-evaluacion-backend
@@ -370,14 +383,23 @@ Resultado esperado: `TODO CORRECTO`.
 ### Crear un respaldo
 
 ```powershell
+# MySQL en Docker
 docker exec sep-equipo mysqldump -uroot -psecret --databases sistema_sep_evaluacion `
+  > "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.sql"
+
+# MySQL local
+mysqldump -h127.0.0.1 -P3306 -uroot -p --databases sistema_sep_evaluacion `
   > "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.sql"
 ```
 
 ### Restaurar un respaldo
 
 ```powershell
+# MySQL en Docker
 Get-Content "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.sql" | docker exec -i sep-equipo mysql -uroot -psecret
+
+# MySQL local
+mysql -h127.0.0.1 -P3306 -uroot -p < "$env:USERPROFILE\Desktop\sistema_sep_evaluacion.sql"
 ```
 
 Los documentos de MinIO no van dentro del respaldo de MySQL. Para respaldarlos, copia el volumen `minio_data` o usa `mc mirror`.

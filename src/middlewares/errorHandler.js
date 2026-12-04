@@ -1,11 +1,13 @@
 const env = require('../config/env');
 const { AppError } = require('../utils/AppError');
 
+/** Responde 404 para rutas inexistentes. */
 const notFound = (req, res, next) => {
   next(new AppError(404, `La ruta ${req.method} ${req.originalUrl} no existe.`, 'RUTA_NO_ENCONTRADA'));
 };
 
 // eslint-disable-next-line no-unused-vars
+/** Centraliza el formato de las respuestas de error. */
 const errorHandler = (err, req, res, next) => {
   let statusCode = Number(err.statusCode || err.status) || 500;
   let mensaje = err.message || 'Error interno del servidor.';

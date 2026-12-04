@@ -1,3 +1,4 @@
+/** Rutas de solicitudes de acceso. */
 const express = require('express');
 
 const solicitudesController = require('../controllers/solicitudesController');

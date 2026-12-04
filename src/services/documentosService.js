@@ -12,7 +12,7 @@ const extensionSegura = (nombreOriginal) => {
   return extension && extension.length <= 10 ? extension : '.pdf';
 };
 
-/** Construye una clave única dentro del bucket, ordenada por año y folio. */
+// Clave única dentro del bucket, ordenada por año y folio.
 const construirClave = ({ folio, nombreOriginal }) => {
   const anio = new Date().getFullYear();
   const base = String(folio || 'solicitud').replace(/[^A-Za-z0-9-]+/g, '');
@@ -24,10 +24,7 @@ const esErrorNoEncontrado = (error) =>
   ['NoSuchKey', 'NotFound', 'NoSuchObject', 'XMinioInvalidObjectName'].includes(error?.code) ||
   error?.statusCode === 404;
 
-/**
- * Sube el documento de validación al bucket privado de MinIO.
- * Devuelve la clave del objeto que se guarda en la base de datos.
- */
+/** Sube el documento al bucket privado y devuelve su clave. */
 const subir = async ({ buffer, mime, nombreOriginal, folio }) => {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     throw new AppError(400, 'El documento de validación está vacío.', 'DOCUMENTO_VACIO');
@@ -52,7 +49,7 @@ const subir = async ({ buffer, mime, nombreOriginal, folio }) => {
   return { clave, tamano: buffer.length };
 };
 
-/** Elimina un objeto del bucket; se usa cuando falla la operación completa. */
+/** Elimina un documento del bucket. */
 const eliminar = async (clave) => {
   if (!clave || !String(clave).startsWith('solicitudes/')) return;
   try {
@@ -62,10 +59,7 @@ const eliminar = async (clave) => {
   }
 };
 
-/**
- * Abre un documento para descarga. Los registros antiguos que aún apuntan a
- * un archivo local se siguen sirviendo desde disco como respaldo.
- */
+/** Abre un documento desde MinIO o desde el respaldo local. */
 const abrir = async ({ clave, nombre, mime }) => {
   const rutaLocal = clave ? path.join(env.uploadDir, path.basename(clave)) : null;
 

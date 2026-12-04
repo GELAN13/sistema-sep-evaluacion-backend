@@ -9,8 +9,7 @@ const TIPOS_PERMITIDOS = new Set([
   'image/webp'
 ]);
 
-// El archivo se mantiene en memoria y se sube a MinIO después de validar los
-// datos de la solicitud. Así no se escriben documentos en el disco local.
+// El archivo viaja en memoria y se sube a MinIO tras validar la solicitud.
 const almacenamiento = multer.memoryStorage();
 
 const filtroArchivo = (req, file, cb) => {
@@ -34,7 +33,7 @@ const subida = multer({
 
 const subirDocumento = subida.single('documento');
 
-/** Envuelve multer para traducir sus errores al manejador central. */
+/** Procesa y valida el documento adjunto. */
 const recibirDocumento = (req, res, next) =>
   subirDocumento(req, res, (error) => {
     if (!error) return next();

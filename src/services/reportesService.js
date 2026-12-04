@@ -13,14 +13,15 @@ const encabezado = (fila) => {
 const formatearFecha = (valor) =>
   valor ? new Date(valor).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
+/** Exportación de los datos del tablero a Excel. */
 class ReportesService {
+  /** Genera el libro de Excel con los datos del tablero. */
   async exportarDashboard(usuario, filtros = {}) {
     const datos = await dashboardService.obtener(usuario, filtros);
     const libro = new ExcelJS.Workbook();
     libro.creator = 'Secretaría de Educación de Veracruz';
     libro.created = new Date();
-
-    // ------------------------------------------------------------- Resumen
+    // Resumen
     const resumen = libro.addWorksheet('Resumen', {
       properties: { tabColor: { argb: GUINDA } }
     });
@@ -59,8 +60,7 @@ class ReportesService {
       filaActual.values = fila;
       filaActual.alignment = { vertical: 'middle', wrapText: true };
     });
-
-    // -------------------------------------------------------------- Rubros
+    // Rubros
     const rubros = libro.addWorksheet('Rubros', { properties: { tabColor: { argb: DORADO } } });
     rubros.columns = [
       { header: 'N.º', key: 'numero', width: 8 },
@@ -88,8 +88,7 @@ class ReportesService {
       });
     });
     rubros.views = [{ state: 'frozen', ySplit: 1 }];
-
-    // ------------------------------------------------- Niveles de madurez
+    // Niveles de madurez
     const niveles = libro.addWorksheet('Madurez');
     niveles.columns = [
       { header: 'Nivel', key: 'valor', width: 10 },
@@ -98,8 +97,7 @@ class ReportesService {
     ];
     encabezado(niveles.getRow(1));
     datos.distribucionNiveles.forEach((nivel) => niveles.addRow(nivel));
-
-    // -------------------------------------------------------- Instituciones
+    // Instituciones
     const entidades = libro.addWorksheet('Instituciones');
     const columnasEntidades = [
       { header: 'Universidad / Subsistema', key: 'universidad', width: 38 },
@@ -136,8 +134,7 @@ class ReportesService {
       entidades.addRow(fila);
     });
     entidades.views = [{ state: 'frozen', ySplit: 1 }];
-
-    // ------------------------------------------------------------ Preguntas
+    // Preguntas
     const preguntas = libro.addWorksheet('Reactivos');
     preguntas.columns = [
       { header: 'Rubro', key: 'rubro', width: 10 },
@@ -157,8 +154,7 @@ class ReportesService {
       });
     });
     preguntas.views = [{ state: 'frozen', ySplit: 1 }];
-
-    // ------------------------------------------------------------ Histórico
+    // Histórico
     const historico = libro.addWorksheet('Histórico');
     historico.columns = [
       { header: 'Periodo', key: 'periodo', width: 16 },

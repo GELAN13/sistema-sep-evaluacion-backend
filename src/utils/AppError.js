@@ -1,3 +1,4 @@
+/** Error de aplicación con código HTTP y clave de error. */
 class AppError extends Error {
   constructor(statusCode, mensaje, codigo = 'ERROR') {
     super(mensaje);

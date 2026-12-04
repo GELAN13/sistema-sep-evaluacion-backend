@@ -1,3 +1,4 @@
+/** Registro de todas las rutas de la API. */
 const express = require('express');
 
 const authRoutes = require('./authRoutes');

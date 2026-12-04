@@ -30,7 +30,9 @@ const preguntaValida = (item, indice) => {
   return { pregunta_id: preguntaId, valor };
 };
 
+/** Flujo de evaluación institucional: aviso, captura, cierre y resultados. */
 class EvaluacionService {
+  /** Devuelve los datos de la institución del usuario. */
   async perfilInstitucion(usuario) {
     if (!usuario?.institucion_id) {
       throw new AppError(
@@ -46,6 +48,7 @@ class EvaluacionService {
     return rows[0];
   }
 
+  /** Determina el periodo solicitado o el vigente. */
   async resolverPeriodo(periodoId) {
     if (periodoId) {
       const id = exigirEntero(periodoId, 'periodo', { min: 1 });
@@ -72,6 +75,7 @@ class EvaluacionService {
     return rows[0];
   }
 
+  /** Devuelve el cuestionario con las respuestas guardadas. */
   async obtenerCuestionario(usuario, periodoId) {
     const institucion = await this.perfilInstitucion(usuario);
     const periodo = await this.resolverPeriodo(periodoId);
@@ -179,6 +183,7 @@ class EvaluacionService {
     };
   }
 
+  /** Registra la aceptación del aviso de privacidad. */
   async aceptarAviso(usuario, { aviso_id: avisoId }) {
     const institucion = await this.perfilInstitucion(usuario);
     const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
@@ -234,6 +239,7 @@ class EvaluacionService {
     return { mensaje: 'Aviso de privacidad aceptado. Puede iniciar la captura.', cuestionario: actualizado[0] };
   }
 
+  /** Guarda o actualiza las respuestas del cuestionario. */
   async guardarRespuestas(usuario, respuestas) {
     const institucion = await this.perfilInstitucion(usuario);
     const { rows: abiertos } = await db.query(queries.PERIODO_ACTIVO);
@@ -319,6 +325,7 @@ class EvaluacionService {
     };
   }
 
+  /** Registra la evaluación externa de una institución. */
   async guardarEvaluacionExterna(usuario, datos = {}) {
     const institucion = await this.perfilInstitucion(usuario);
     const periodo = await this.resolverPeriodo(datos.periodo_id);
@@ -375,6 +382,7 @@ class EvaluacionService {
     return { mensaje: 'Información de evaluación externa guardada.', evaluacion_externa: externa[0] };
   }
 
+  /** Cierra el cuestionario y lo deja inmutable. */
   async cerrarCuestionario(usuario, periodoId) {
     const institucion = await this.perfilInstitucion(usuario);
     const periodo = await this.resolverPeriodo(periodoId);
@@ -423,6 +431,7 @@ class EvaluacionService {
     };
   }
 
+  /** Crea una solicitud de reapertura del cuestionario. */
   async solicitarReapertura(usuario, { motivo, periodo_id: periodoId }) {
     const institucion = await this.perfilInstitucion(usuario);
     const texto = exigirTexto(motivo, 'motivo de reapertura', { min: 15, max: 1000 });
@@ -472,6 +481,7 @@ class EvaluacionService {
     };
   }
 
+  /** Devuelve los resultados del cuestionario. */
   async resultados(usuario, periodoId) {
     const institucion = await this.perfilInstitucion(usuario);
     const periodo = await this.resolverPeriodo(periodoId);
@@ -509,6 +519,7 @@ class EvaluacionService {
     };
   }
 
+  /** Devuelve el histórico de evaluaciones de la institución. */
   async historico(usuario) {
     const institucion = await this.perfilInstitucion(usuario);
     const [{ rows: periodos }, { rows: historico }] = await Promise.all([

@@ -1,3 +1,4 @@
+/** Consultas SQL de la evaluación institucional. */
 module.exports = {
   INSTITUCION: `
     SELECT

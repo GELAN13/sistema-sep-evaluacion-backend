@@ -6,12 +6,15 @@ const { exigirEntero, exigirTexto, parsearBooleano } = require('../utils/validat
 
 const ESTADOS = ['PLANEADO', 'ABIERTO', 'CERRADO'];
 
+/** Gestión de periodos, avisos e instrumento de evaluación. */
 class PeriodosService {
+  /** Lista los periodos con su estado. */
   async listar() {
     const { rows } = await db.query(queries.LISTAR);
     return { periodos: rows };
   }
 
+  /** Crea un periodo de evaluación. */
   async crear(datos = {}, adminId) {
     const anio = exigirEntero(datos.anio, 'año', { min: 2000, max: 2100 });
     const numero = exigirEntero(datos.numero, 'número de periodo', { min: 1, max: 4 });
@@ -31,6 +34,7 @@ class PeriodosService {
     return { mensaje: 'Periodo creado en estado planeado.', periodo: rows[0] };
   }
 
+  /** Cambia el estado de un periodo. */
   async cambiarEstado(id, estado, adminId) {
     const periodoId = exigirEntero(id, 'periodo', { min: 1 });
     if (!ESTADOS.includes(estado)) {
@@ -68,11 +72,13 @@ class PeriodosService {
     return { mensaje: mensajes[estado], periodo };
   }
 
+  /** Devuelve el aviso de privacidad vigente. */
   async obtenerAviso() {
     const { rows } = await db.query(queries.AVISO_ACTIVO);
     return { aviso: rows[0] || null };
   }
 
+  /** Publica una nueva versión del aviso. */
   async publicarAviso(datos = {}, adminId) {
     const titulo = exigirTexto(datos.titulo, 'título', { min: 8, max: 180 });
     const contenido = exigirTexto(datos.contenido, 'contenido', { min: 50, max: 30000 });
@@ -105,6 +111,7 @@ class PeriodosService {
   }
 
   /** Listado del instrumento agrupado por rubro. */
+  /** Lista los rubros y preguntas del instrumento. */
   async listarInstrumento() {
     const { rows } = await db.query(queries.INSTRUMENTO);
     const rubros = new Map();
@@ -132,6 +139,7 @@ class PeriodosService {
     return { rubros: [...rubros.values()] };
   }
 
+  /** Agrega una pregunta a un rubro. */
   async agregarPregunta(rubroId, datos = {}, adminId) {
     const id = exigirEntero(rubroId, 'rubro', { min: 1 });
     const texto = exigirTexto(datos.texto, 'texto de la pregunta', { min: 15, max: 1000 });
@@ -165,6 +173,7 @@ class PeriodosService {
     return { mensaje: 'Pregunta agregada al rubro.', pregunta };
   }
 
+  /** Actualiza el texto de una pregunta. */
   async actualizarPregunta(preguntaId, datos = {}, adminId) {
     const id = exigirEntero(preguntaId, 'pregunta', { min: 1 });
     const texto = datos.texto
@@ -188,6 +197,7 @@ class PeriodosService {
     return { mensaje: 'Pregunta actualizada.', pregunta: rows[0] };
   }
 
+  /** Actualiza los datos de un rubro. */
   async actualizarRubro(rubroId, datos = {}, adminId) {
     const id = exigirEntero(rubroId, 'rubro', { min: 1 });
     const nombre = datos.nombre ? exigirTexto(datos.nombre, 'nombre del rubro', { min: 5, max: 180 }) : null;

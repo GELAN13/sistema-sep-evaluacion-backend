@@ -5,7 +5,7 @@ Superior. El frontend es un proyecto independiente en `sistema-sep-evaluacion-fr
 
 ## Inicio rápido
 
-1. Enciende **MySQL** (contenedor Docker `sep-equipo`) y **MinIO**.
+1. Enciende **MySQL** (instalado localmente o en el contenedor Docker `sep-equipo`) y **MinIO**.
 2. Primera vez:
 
    ```powershell

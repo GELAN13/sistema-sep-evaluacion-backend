@@ -119,7 +119,7 @@ const crearPdfDemo = (ruta, lineas) => {
 const sembrar = async (cliente) => {
   const dump = JSON.parse(fs.readFileSync(RUTA_DUMP, 'utf8'));
 
-  // ---------------------------------------------------------------- niveles
+  // Niveles de madurez
   for (const nivel of ESCALA) {
     await cliente.query(
       'INSERT INTO niveles_madurez (valor, descripcion) VALUES (?, ?)',
@@ -127,7 +127,7 @@ const sembrar = async (cliente) => {
     );
   }
 
-  // ------------------------------------------------------------- subsistemas
+  // Subsistemas
   for (const fila of dump.subsistemas) {
     const [id, nombre, clave, estado, region, activo, creado, tipoControl, controlDetalle] = fila;
     await cliente.query(
@@ -138,7 +138,7 @@ const sembrar = async (cliente) => {
     );
   }
 
-  // ------------------------------------------------------------ instituciones
+  // Instituciones
   for (const fila of dump.instituciones) {
     const [id, subsistemaId, nombre, cct, municipio, activo, creado] = fila;
     await cliente.query(
@@ -161,7 +161,7 @@ const sembrar = async (cliente) => {
     );
   }
 
-  // ------------------------------------------------------------------ usuarios
+  // Usuarios
   const hashDemo = '$2b$10$WBfHZZrinl5fMbZtdYv1WuLNe5UaBAv/LbHTW0M0VIDlXm0kuoO4u'; // 123456
   const tituloPorRol = {
     ROL_PRINCIPAL: 'Dr.',
@@ -276,7 +276,7 @@ const sembrar = async (cliente) => {
     );
   }
 
-  // -------------------------------------------------------------- aviso
+  // Aviso de privacidad
   const aviso = await cliente.query(
     `INSERT INTO avisos_privacidad (titulo, contenido, version, activo)
      VALUES (?, ?, '1.0', TRUE)`,
@@ -284,7 +284,7 @@ const sembrar = async (cliente) => {
   );
   const avisoId = aviso.insertId;
 
-  // -------------------------------------------------------------- periodos
+  // Periodos
   const periodoAnterior = await cliente.query(
     `INSERT INTO periodos (anio, numero, nombre, estado, fecha_apertura, fecha_cierre)
      VALUES (2025, 1, '2025-1', 'CERRADO', '2025-02-01', '2025-05-30')`
@@ -296,7 +296,7 @@ const sembrar = async (cliente) => {
   const periodoActualId = periodoActual.insertId;
   const periodoAnteriorId = periodoAnterior.insertId;
 
-  // ---------------------------------------------------------- instrumento
+  // Instrumento
   const idsPreguntas = [];
   for (const rubro of RUBROS_BASE) {
     const insertado = await cliente.query(
@@ -316,7 +316,7 @@ const sembrar = async (cliente) => {
     }
   }
 
-  // -------------------------------------------------- respuestas del respaldo
+  // Respuestas del respaldo
   // Las respuestas del prototipo pertenecen a 6 módulos con 5 reactivos.
   // Se mapean a los rubros 1 a 6 del instrumento vigente y se completa el
   // rubro 7 de forma determinista para conservar el volumen de demostración.
@@ -436,7 +436,7 @@ const sembrar = async (cliente) => {
     }
   }
 
-  // ------------------------------------------------ solicitudes de ejemplo
+  // Solicitudes de ejemplo
   const solicitudesDemo = [
     {
       nombre: 'Luis Fernando Ramírez Ortega',

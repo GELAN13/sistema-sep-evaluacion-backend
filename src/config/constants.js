@@ -1,3 +1,4 @@
+/** Constantes compartidas de roles y reglas del sistema. */
 const ROLES = {
   PRINCIPAL: 'ROL_PRINCIPAL',
   ADMIN_ACCESOS: 'ADMIN_ACCESOS',

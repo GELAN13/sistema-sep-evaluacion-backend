@@ -1,3 +1,4 @@
+/** Consultas SQL de autenticación. */
 module.exports = {
   USUARIO_POR_EMAIL: `
     SELECT

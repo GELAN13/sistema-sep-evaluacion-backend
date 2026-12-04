@@ -19,6 +19,7 @@ const USUARIO_POR_ID = `
   WHERE u.id = ?
 `;
 
+/** Valida el token JWT y carga el usuario autenticado. */
 const verificarToken = asyncHandler(async (req, res, next) => {
   const encabezado = req.headers.authorization || '';
   const [esquema, token] = encabezado.split(' ');
@@ -62,6 +63,7 @@ const verificarToken = asyncHandler(async (req, res, next) => {
   next();
 });
 
+/** Restringe el acceso a los roles indicados. */
 const permitirRoles = (...rolesPermitidos) => (req, res, next) => {
   if (!req.usuario || !rolesPermitidos.includes(req.usuario.rol)) {
     return next(
@@ -75,6 +77,7 @@ const permitirRoles = (...rolesPermitidos) => (req, res, next) => {
   return next();
 };
 
+/** Permite solo a los administradores. */
 const permitirAdmin = permitirRoles(...ROLES_ADMIN);
 
 module.exports = { verificarToken, permitirRoles, permitirAdmin, USUARIO_POR_ID };

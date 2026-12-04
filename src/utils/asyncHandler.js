@@ -1,7 +1,4 @@
-/**
- * Envuelve controladores async para que cualquier excepción llegue al
- * middleware central de errores sin necesidad de try/catch repetitivos.
- */
+// Envía las excepciones async al middleware de errores.
 const asyncHandler = (fn) => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);
 };

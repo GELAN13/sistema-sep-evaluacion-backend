@@ -7,7 +7,7 @@ con documentos de validación almacenados en **MinIO**.
 ## Requisitos
 
 - Node.js 20 o superior
-- Docker Desktop con el contenedor MySQL `sep-equipo` (puerto host `32768`)
+- MySQL 8 o superior instalado localmente, o Docker Desktop con el contenedor `sep-equipo` (puerto host `32768`)
 - MinIO (contenedor `minio-server` o binario local)
 - npm
 
@@ -66,10 +66,18 @@ src/
 
 ## Prueba de integración
 
-Con MySQL (Docker), MinIO y el backend activos:
+Con MySQL (Docker o local), MinIO y el backend activos:
 
 ```powershell
 node scripts\prueba-integracion.js
+```
+
+## Pruebas de seguridad
+
+Valida JWT, roles, inyección, carga de documentos y previsualización:
+
+```powershell
+npm.cmd run test:seguridad
 ```
 
 ## Documentación

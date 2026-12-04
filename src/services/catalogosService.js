@@ -5,7 +5,9 @@ const evaluacionQueries = require('../queries/evaluacionQueries');
 
 const unicos = (valores) => [...new Set(valores)].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
 
+/** Catálogos públicos usados por el registro y los formularios. */
 class CatalogosService {
+  /** Reúne subsistemas, instituciones y el aviso vigente. */
   async obtenerCatalogos() {
     const [{ rows: subsistemas }, { rows: instituciones }, { rows: periodos }, { rows: avisos }] =
       await Promise.all([
@@ -43,11 +45,13 @@ class CatalogosService {
     };
   }
 
+  /** Devuelve el aviso de privacidad vigente. */
   async obtenerAviso() {
     const { rows } = await db.query(periodosQueries.AVISO_ACTIVO);
     return { aviso: rows[0] || null };
   }
 
+  /** Lista los periodos de evaluación. */
   async listarPeriodos() {
     const { rows } = await db.query(periodosQueries.LISTAR);
     return { periodos: rows };

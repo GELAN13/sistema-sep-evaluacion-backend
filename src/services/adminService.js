@@ -28,7 +28,9 @@ const filtro = (valor, campo, max = 100) => {
   return parsearTextoFiltro(valor, campo, max);
 };
 
+/** Gestión de usuarios, bitácora y reaperturas desde el panel administrativo. */
 class AdminService {
+  /** Lista usuarios aplicando búsqueda y alcance administrativo. */
   async listarUsuarios(filtros = {}) {
     const rol = filtro(filtros.rol, 'rol', 20);
     const busqueda = filtro(filtros.busqueda, 'búsqueda', 100);
@@ -71,6 +73,7 @@ class AdminService {
     return { usuarios: rows, resumen: resumen[0] };
   }
 
+  /** Crea un usuario interno y envía sus credenciales por correo. */
   async crearUsuario(datos = {}, adminId) {
     const nombre = exigirTexto(datos.nombre_completo, 'nombre completo', { min: 5, max: 150 });
     const email = validarEmail(datos.email);
@@ -154,6 +157,7 @@ class AdminService {
     };
   }
 
+  /** Activa o desactiva una cuenta de usuario. */
   async cambiarEstado(id, activo, adminId) {
     const usuarioId = exigirEntero(id, 'usuario', { min: 1 });
     const estado = parsearBooleano(activo, 'activo');
@@ -198,6 +202,7 @@ class AdminService {
     return { usuario: actualizado[0] };
   }
 
+  /** Genera una contraseña temporal y la envía por correo. */
   async restablecerPassword(id, adminId) {
     const usuarioId = exigirEntero(id, 'usuario', { min: 1 });
     const { rows } = await db.query(adminQueries.POR_ID, [usuarioId]);
@@ -207,7 +212,7 @@ class AdminService {
 
     const passwordTemporal = generarPasswordTemporal(12);
     const hash = await bcrypt.hash(passwordTemporal, 10);
-    await db.query(adminQueries.ACTUALIZAR_PASSWORD, [usuarioId, hash]);
+    await db.query(adminQueries.ACTUALIZAR_PASSWORD, [hash, usuarioId]);
 
     const correo = await mail.correoRestablecimiento({
       usuario: rows[0],
@@ -232,6 +237,7 @@ class AdminService {
     };
   }
 
+  /** Devuelve los eventos de auditoría con filtros. */
   async bitacora(filtros = {}) {
     const { rows } = await db.query(adminQueries.LISTAR_BITACORA);
     const accion = filtro(filtros.accion, 'acción', 60);
@@ -240,11 +246,13 @@ class AdminService {
     };
   }
 
+  /** Lista las solicitudes de reapertura registradas. */
   async listarReaperturas() {
     const { rows } = await db.query(periodosQueries.REAPERTURAS_PENDIENTES);
     return { reaperturas: rows };
   }
 
+  /** Autoriza la reapertura de un cuestionario cerrado. */
   async autorizarReapertura(cuestionarioId, adminId) {
     const id = exigirEntero(cuestionarioId, 'cuestionario', { min: 1 });
 
@@ -296,6 +304,7 @@ class AdminService {
     };
   }
 
+  /** Rechaza una solicitud de reapertura. */
   async rechazarReapertura(cuestionarioId, adminId) {
     const id = exigirEntero(cuestionarioId, 'cuestionario', { min: 1 });
     const actualizacion = await db.query(evaluacionQueries.RECHAZAR_REAPERTURA, [id]);

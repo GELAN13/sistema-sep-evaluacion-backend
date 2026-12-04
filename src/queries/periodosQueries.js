@@ -1,3 +1,4 @@
+/** Consultas SQL de periodos e instrumento. */
 module.exports = {
   LISTAR: `
     SELECT p.*,

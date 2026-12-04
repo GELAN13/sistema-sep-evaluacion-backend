@@ -7,8 +7,7 @@ const authQueries = require('../queries/authQueries');
 const { AppError } = require('../utils/AppError');
 const { normalizarEmail, validarEmail, validarPassword, exigirTexto } = require('../utils/validators');
 
-// Hash válido usado solo para igualar el tiempo de respuesta cuando el correo
-// no existe y evitar ataques de temporización.
+// Mismo costo de hash cuando el correo no existe (evita ataques de tiempo).
 const HASH_FICTICIO = '$2b$10$WBfHZZrinl5fMbZtdYv1WuLNe5UaBAv/LbHTW0M0VIDlXm0kuoO4u';
 
 const usuarioPublico = (fila) => ({
@@ -36,7 +35,9 @@ const usuarioPublico = (fila) => ({
   ultimo_acceso: fila.ultimo_acceso || null
 });
 
+/** Autenticación, perfil y cambio de contraseña. */
 class AuthService {
+  /** Valida las credenciales y devuelve el usuario con su token JWT. */
   async login({ email, password }) {
     if (!email || !password) {
       throw new AppError(400, 'Correo y contraseña son obligatorios.', 'DATOS_INCOMPLETOS');
@@ -79,6 +80,7 @@ class AuthService {
     };
   }
 
+  /** Obtiene el perfil del usuario autenticado. */
   async perfil(usuarioId) {
     const { rows } = await db.query(authQueries.USUARIO_POR_ID, [usuarioId]);
     if (rows.length === 0) {
@@ -87,6 +89,7 @@ class AuthService {
     return usuarioPublico(rows[0]);
   }
 
+  /** Cambia la contraseña verificando la actual. */
   async cambiarPassword(usuarioId, { password_actual, password_nueva }) {
     const actual = validarPassword(password_actual, 'contraseña actual');
     const nueva = validarPassword(password_nueva, 'contraseña nueva');

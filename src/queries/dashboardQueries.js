@@ -1,10 +1,4 @@
-/**
- * Construcción de consultas del tablero.
- *
- * El alcance por rol se resuelve en el servicio y se traduce a filtros fijos.
- * Los nombres de columna provienen de un catálogo interno, nunca del cliente,
- * y los valores siempre viajan como parámetros de MySQL.
- */
+// Consultas del tablero: el alcance por rol se resuelve en el servicio.
 
 const COLUMNAS_FILTRO = {
   tipo_control: 's.tipo_control =',
@@ -213,10 +207,7 @@ const CONSULTAS = {
   `
 };
 
-/**
- * Comparativa histórica por periodo para el alcance del usuario.
- * No depende del periodo seleccionado: recorre todos los periodos.
- */
+// Comparativa histórica: recorre todos los periodos, sin el filtro actual.
 const construirHistorico = (alcance = {}) => {
   const condiciones = [];
   const parametros = [];
@@ -261,8 +252,7 @@ const construirHistorico = (alcance = {}) => {
       FROM periodos per
       ORDER BY per.anio ASC, per.numero ASC
     `,
-    // El filtro aparece una vez en cada subconsulta; MySQL numera los
-    // marcadores de forma posicional, por eso se duplican los parámetros.
+    // El filtro se repite por cada subconsulta y MySQL usa marcadores posicionales.
     parametros: [...parametros, ...parametros]
   };
 };

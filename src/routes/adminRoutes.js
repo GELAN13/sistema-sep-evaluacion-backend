@@ -1,3 +1,4 @@
+/** Rutas del panel administrativo. */
 const express = require('express');
 
 const adminController = require('../controllers/adminController');
@@ -11,10 +12,7 @@ const router = express.Router();
 
 router.use(verificarToken, permitirAdmin);
 
-// ---------------------------------------------------------------------------
-// Solicitudes de acceso y reaperturas: administrador principal y administrador
-// de accesos.
-// ---------------------------------------------------------------------------
+// Solicitudes de acceso y reaperturas: administrador principal y de accesos.
 router.get('/solicitudes/catalogos', asyncHandler(solicitudesController.catalogos));
 router.get('/solicitudes', asyncHandler(solicitudesController.listar));
 router.get('/solicitudes/:id', asyncHandler(solicitudesController.detalle));
@@ -26,10 +24,7 @@ router.get('/reaperturas', asyncHandler(adminController.reaperturas));
 router.post('/reaperturas/:id/autorizar', asyncHandler(adminController.autorizarReapertura));
 router.post('/reaperturas/:id/rechazar', asyncHandler(adminController.rechazarReapertura));
 
-// ---------------------------------------------------------------------------
-// Gobierno del instrumento, periodos, avisos y cuentas: solo administrador
-// principal.
-// ---------------------------------------------------------------------------
+// Instrumento, periodos, avisos y cuentas: solo administrador principal.
 router.use(permitirRoles(ROLES.PRINCIPAL));
 
 router.get('/usuarios', asyncHandler(adminController.listarUsuarios));

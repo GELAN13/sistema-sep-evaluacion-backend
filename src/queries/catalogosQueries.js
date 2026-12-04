@@ -1,3 +1,4 @@
+/** Consultas SQL de catálogos. */
 module.exports = {
   LISTAR_SUBSISTEMAS_ACTIVOS: `
     SELECT id, nombre, clave_oficial, estado, region, tipo_control, control_detalle

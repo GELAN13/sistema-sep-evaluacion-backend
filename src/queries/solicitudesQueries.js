@@ -1,3 +1,4 @@
+/** Consultas SQL de solicitudes de acceso. */
 module.exports = {
   SELECT_BASE: `
     SELECT

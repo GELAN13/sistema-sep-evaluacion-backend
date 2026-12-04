@@ -1,11 +1,7 @@
 const Minio = require('minio');
 const env = require('./env');
 
-/**
- * Cliente de MinIO (almacenamiento de objetos compatible con S3).
- * Todos los documentos de validación institucional se guardan en un bucket
- * privado; la API entrega los archivos mediante un endpoint autenticado.
- */
+// Cliente MinIO: los documentos viven en un bucket privado.
 const cliente = new Minio.Client({
   endPoint: env.minio.endPoint,
   port: env.minio.port,

@@ -1,3 +1,4 @@
+/** Rutas de catálogos públicos. */
 const express = require('express');
 
 const catalogosController = require('../controllers/catalogosController');

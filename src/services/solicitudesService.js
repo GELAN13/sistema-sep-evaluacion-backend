@@ -25,11 +25,9 @@ const filtro = (valor, campo, max = 100) => {
   return parsearTextoFiltro(valor, campo, max);
 };
 
+/** Registro y gestión de solicitudes de acceso. */
 class SolicitudesService {
-  /**
-   * Registro público de un responsable institucional. No crea usuario ni
-   * contraseña: genera una solicitud que el administrador de accesos revisa.
-   */
+  /** Registra una solicitud pública junto con su documento. */
   async registrar(datos = {}, archivo) {
     let claveDocumento = null;
 
@@ -105,7 +103,7 @@ class SolicitudesService {
       const { rows: consecutivo } = await db.query(queries.SIGUIENTE_FOLIO);
       const folio = generarFolio(consecutivo[0].consecutivo);
 
-      // El documento de validación se resguarda en MinIO (bucket privado).
+      // El documento se resguarda en el bucket privado.
       const subido = await documentos.subir({
         buffer: archivo.buffer,
         mime: archivo.mimetype,
@@ -174,6 +172,7 @@ class SolicitudesService {
     }
   }
 
+  /** Consulta el estado de una solicitud por folio. */
   async consultarFolio(folio) {
     const texto = exigirTexto(folio, 'folio', { min: 4, max: 24 });
     const { rows } = await db.query(queries.POR_FOLIO, [texto]);
@@ -183,6 +182,7 @@ class SolicitudesService {
     return rows[0];
   }
 
+  /** Lista las solicitudes con filtros de búsqueda. */
   async listar(filtros = {}) {
     const estado = filtro(filtros.estado, 'estado', 20);
     const busqueda = filtro(filtros.busqueda, 'búsqueda', 100);
@@ -233,6 +233,7 @@ class SolicitudesService {
     return { solicitudes: rows, resumen: resumen[0] };
   }
 
+  /** Obtiene el detalle de una solicitud. */
   async obtenerPorId(id) {
     const solicitudId = exigirEntero(id, 'solicitud', { min: 1 });
     const { rows } = await db.query(`${queries.SELECT_BASE} WHERE sa.id = ?`, [solicitudId]);
@@ -242,6 +243,7 @@ class SolicitudesService {
     return rows[0];
   }
 
+  /** Devuelve el documento de validación de una solicitud. */
   async abrirDocumento(solicitud) {
     const clave = solicitud.documento_archivo;
     if (!clave) {
@@ -258,6 +260,7 @@ class SolicitudesService {
     });
   }
 
+  /** Aprueba la solicitud y crea el usuario. */
   async aprobar(id, adminId) {
     const solicitudId = exigirEntero(id, 'solicitud', { min: 1 });
     const passwordTemporal = generarPasswordTemporal(12);
@@ -355,12 +358,12 @@ class SolicitudesService {
           : 'Solicitud aprobada. Se enviaron las credenciales al correo del responsable.',
       usuario: resultado.usuario,
       correo,
-      // La contraseña temporal solo se devuelve cuando el envío falla, para que
-      // el administrador pueda entregarla por un canal alterno.
+      // La contraseña temporal solo vuelve si el correo falla.
       password_temporal: correo.estado === 'ERROR' ? passwordTemporal : undefined
     };
   }
 
+  /** Rechaza la solicitud indicando el motivo. */
   async rechazar(id, motivo, adminId) {
     const solicitudId = exigirEntero(id, 'solicitud', { min: 1 });
     const texto = exigirTexto(motivo, 'motivo de rechazo', { min: 10, max: 500 });
@@ -409,6 +412,7 @@ class SolicitudesService {
     };
   }
 
+  /** Catálogos usados por el panel de solicitudes. */
   async catalogosParaAdmin() {
     const { rows: subsistemas } = await db.query(catalogosQueries.LISTAR_SUBSISTEMAS_ACTIVOS);
     const { rows: instituciones } = await db.query(catalogosQueries.LISTAR_INSTITUCIONES_ACTIVAS);

@@ -16,7 +16,9 @@ const leerTexto = (valor, campo) => {
   return parsearTextoFiltro(valor, campo, 100);
 };
 
+/** Indicadores del tablero según el rol del usuario. */
 class DashboardService {
+  /** Determina el periodo solicitado o el vigente. */
   async resolverPeriodo(periodoId) {
     if (periodoId) {
       const id = exigirEntero(periodoId, 'periodo', { min: 1 });
@@ -77,6 +79,7 @@ class DashboardService {
     return usuario.rol === ROLES.INSTITUCION;
   }
 
+  /** Calcula los indicadores del tablero con los filtros recibidos. */
   async obtener(usuario, filtros = {}) {
     const periodo = await this.resolverPeriodo(filtros.periodo_id);
     const alcance = this.resolverAlcance(usuario, filtros);

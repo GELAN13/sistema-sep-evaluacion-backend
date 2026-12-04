@@ -1,10 +1,7 @@
 const db = require('../config/db');
 const adminQueries = require('../queries/adminQueries');
 
-/**
- * Registra un evento de auditoría. Nunca interrumpe la operación principal:
- * si la bitácora falla se deja constancia en consola.
- */
+/** Registra un evento de auditoría sin interrumpir la operación. */
 const registrar = async ({ usuarioId = null, accion, entidad, entidadId = null, detalle = null }) => {
   try {
     const texto =
@@ -25,6 +22,7 @@ const registrar = async ({ usuarioId = null, accion, entidad, entidadId = null, 
   }
 };
 
+/** Lista los eventos de auditoría ordenados por fecha. */
 const listar = async () => {
   const { rows } = await db.query(adminQueries.LISTAR_BITACORA);
   return rows;

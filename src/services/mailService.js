@@ -5,6 +5,7 @@ const env = require('../config/env');
 let transporte = null;
 let inicializando = null;
 
+/** Crea el transporte de correo según MAIL_MODE. */
 const crearTransporte = async () => {
   const opcionesComunes = {
     connectionTimeout: 15000,
@@ -37,6 +38,7 @@ const crearTransporte = async () => {
   return null;
 };
 
+/** Reutiliza el transporte de correo ya creado. */
 const obtenerTransporte = async () => {
   if (transporte) return transporte;
   if (!inicializando) {
@@ -48,6 +50,7 @@ const obtenerTransporte = async () => {
   return inicializando;
 };
 
+/** Guarda el correo en la tabla de seguimiento. */
 const guardarRegistro = async ({ destinatario, asunto, cuerpo, estado, error = null }) => {
   try {
     await db.query(
@@ -60,11 +63,7 @@ const guardarRegistro = async ({ destinatario, asunto, cuerpo, estado, error = n
   }
 };
 
-/**
- * Envía un correo. En modo "console" no se conecta a ningún servicio: imprime
- * el mensaje y lo deja registrado en la tabla correos. En modo "ethereal" usa
- * la cuenta gratuita de pruebas de Nodemailer y muestra la URL de previsualización.
- */
+/** Envía un correo y registra su estado. */
 const enviar = async ({ destinatario, asunto, html, texto }) => {
   const cuerpoTexto = texto || html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   let estado = 'SIMULADO';
@@ -121,6 +120,7 @@ const plantilla = (titulo, contenido, pie = '') => `
   </div>
 `;
 
+/** Genera el bloque HTML con las credenciales de acceso. */
 const credenciales = (email, password) => `
   <table style="border-collapse:collapse;margin:14px 0;width:100%">
     <tr><td style="padding:8px 12px;background:#fbf3f5;border:1px solid #ecd6dc"><strong>Correo</strong></td>
@@ -130,6 +130,7 @@ const credenciales = (email, password) => `
   </table>
 `;
 
+/** Notifica al solicitante que su solicitud fue recibida. */
 const correoSolicitudRecibida = async ({ solicitud, institucion, subsistema }) => {
   const asunto = `Solicitud de acceso recibida · ${solicitud.folio}`;
   const html = plantilla(
@@ -144,6 +145,7 @@ const correoSolicitudRecibida = async ({ solicitud, institucion, subsistema }) =
   return enviar({ destinatario: solicitud.email, asunto, html });
 };
 
+/** Envía las credenciales cuando se aprueba el acceso. */
 const correoAccesoAprobado = async ({ usuario, password, institucion, subsistema }) => {
   const asunto = 'Acceso aprobado al Sistema de Evaluación IES';
   const html = plantilla(
@@ -158,6 +160,7 @@ const correoAccesoAprobado = async ({ usuario, password, institucion, subsistema
   return enviar({ destinatario: usuario.email, asunto, html });
 };
 
+/** Notifica el rechazo de una solicitud. */
 const correoSolicitudRechazada = async ({ solicitud, institucion, motivo }) => {
   const asunto = `Solicitud de acceso ${solicitud.folio} · requiere corrección`;
   const html = plantilla(
@@ -170,6 +173,7 @@ const correoSolicitudRechazada = async ({ solicitud, institucion, motivo }) => {
   return enviar({ destinatario: solicitud.email, asunto, html });
 };
 
+/** Envía la contraseña temporal de restablecimiento. */
 const correoRestablecimiento = async ({ usuario, password }) => {
   const asunto = 'Restablecimiento de contraseña · Sistema de Evaluación IES';
   const html = plantilla(
@@ -182,6 +186,7 @@ const correoRestablecimiento = async ({ usuario, password }) => {
   return enviar({ destinatario: usuario.email, asunto, html });
 };
 
+/** Notifica la autorización de una reapertura. */
 const correoReaperturaAutorizada = async ({ usuario, institucion, periodo }) => {
   const asunto = `Reapertura autorizada · ${periodo}`;
   const html = plantilla(
@@ -195,6 +200,7 @@ const correoReaperturaAutorizada = async ({ usuario, institucion, periodo }) => 
   return enviar({ destinatario: usuario.email, asunto, html });
 };
 
+/** Avisa a los administradores de una nueva solicitud. */
 const correoNuevaSolicitudAdmin = async ({ admins, solicitud, institucion, subsistema }) => {
   const asunto = `Nueva solicitud de acceso · ${solicitud.folio}`;
   const html = plantilla(

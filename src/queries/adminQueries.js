@@ -1,3 +1,4 @@
+/** Consultas SQL del panel administrativo. */
 module.exports = {
   SELECT_USUARIOS: `
     SELECT

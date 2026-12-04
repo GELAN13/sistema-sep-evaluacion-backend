@@ -1,3 +1,4 @@
+/** Rutas de la evaluación institucional. */
 const express = require('express');
 
 const evaluacionController = require('../controllers/evaluacionController');

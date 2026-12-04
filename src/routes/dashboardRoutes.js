@@ -1,3 +1,4 @@
+/** Rutas del tablero y sus reportes. */
 const express = require('express');
 
 const dashboardController = require('../controllers/dashboardController');

@@ -5,7 +5,7 @@ const mensajeLimite = (texto) => ({
   codigo: 'DEMASIADAS_SOLICITUDES'
 });
 
-// Límite general de la API: protege contra ráfagas o scripts.
+/** Límite general de peticiones a la API. */
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 900,
@@ -14,7 +14,7 @@ const apiLimiter = rateLimit({
   message: mensajeLimite('Demasiadas solicitudes. Intente nuevamente en unos minutos.')
 });
 
-// Solo cuentan los intentos fallidos de inicio de sesión.
+/** Limita los intentos fallidos de inicio de sesión. */
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -24,6 +24,7 @@ const loginLimiter = rateLimit({
   message: mensajeLimite('Demasiados intentos de acceso fallidos. Espere 15 minutos.')
 });
 
+/** Limita el registro público de solicitudes. */
 const registroLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 12,

@@ -1,3 +1,4 @@
+/** Configuración de Express: seguridad, CORS y rutas. */
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -14,9 +15,7 @@ const { asyncHandler } = require('./utils/asyncHandler');
 const app = express();
 
 app.disable('x-powered-by');
-// La API devuelve información sensible al rol autenticado: se desactiva el
-// ETag y se evita cualquier caché intermedia para no reutilizar respuestas
-// entre sesiones distintas.
+// Sin ETag ni caché: las respuestas dependen del rol autenticado.
 app.set('etag', false);
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');

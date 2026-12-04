@@ -1,3 +1,4 @@
+/** Arranque del servidor y cierre ordenado. */
 const app = require('./app');
 const env = require('./config/env');
 const db = require('./config/db');
