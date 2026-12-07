@@ -1,0 +1,13 @@
+process.env.NODE_ENV = 'test';
+process.env.DB_HOST = '127.0.0.1';
+process.env.DB_PORT = '3306';
+process.env.DB_USER = 'test';
+process.env.DB_PASSWORD = 'test';
+process.env.DB_NAME = 'sistema_sep_evaluacion_test';
+process.env.JWT_SECRET = 'clave_de_pruebas_con_longitud_suficiente_1234567890';
+process.env.JWT_EXPIRES_IN = '1h';
+process.env.MAIL_MODE = 'console';
+process.env.MINIO_ENDPOINT = '127.0.0.1';
+process.env.MINIO_PORT = '9000';
+process.env.MINIO_BUCKET = 'bucket-pruebas';
+process.env.MAX_UPLOAD_MB = '8';
