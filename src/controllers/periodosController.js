@@ -62,6 +62,22 @@ exports.actualizarPregunta = async (req, res) => {
   res.json(resultado);
 };
 
+/** Devuelve la escala de madurez configurada. */
+exports.escala = async (req, res) => {
+  const data = await periodosService.listarEscala();
+  res.json(data);
+};
+
+/** Actualiza un nivel de la escala de madurez. */
+exports.actualizarNivel = async (req, res) => {
+  const resultado = await periodosService.actualizarNivel(
+    req.params.valor,
+    req.body || {},
+    req.usuario.id
+  );
+  res.json(resultado);
+};
+
 /** Actualiza un rubro. */
 exports.actualizarRubro = async (req, res) => {
   const resultado = await periodosService.actualizarRubro(

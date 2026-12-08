@@ -2,7 +2,7 @@ const db = require('../config/db');
 const queries = require('../queries/evaluacionQueries');
 const bitacora = require('./bitacoraService');
 const { AppError } = require('../utils/AppError');
-const { ROLES } = require('../config/constants');
+const { ROLES, ESCALA } = require('../config/constants');
 const {
   exigirEntero,
   exigirTexto,
@@ -135,6 +135,7 @@ class EvaluacionService {
           numero: fila.rubro_numero,
           nombre: fila.rubro_nombre,
           descripcion: fila.rubro_descripcion,
+          contexto: fila.rubro_contexto || null,
           preguntas: []
         });
       }
@@ -152,10 +153,18 @@ class EvaluacionService {
     const totalReactivos = total[0]?.total || 0;
     const respondidas = respuestas.length;
 
+    // La escala de madurez se administra desde la base de datos para que sus
+    // etiquetas y significados puedan actualizarse sin tocar el código.
+    const escalaConsultada = await Promise.resolve(db.query(queries.ESCALA)).catch(() => null);
+
     return {
       institucion,
       periodo,
       periodos,
+      escala:
+        escalaConsultada?.rows?.length > 0
+          ? escalaConsultada.rows
+          : ESCALA.map((nivel) => ({ ...nivel })),
       aviso: avisos[0] || null,
       aviso_aceptado: Boolean(cuestionario?.aviso_aceptado_en),
       cuestionario: cuestionario

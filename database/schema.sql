@@ -197,6 +197,7 @@ CREATE TABLE rubros (
   numero INT NOT NULL,
   nombre VARCHAR(180) NOT NULL,
   descripcion TEXT NULL,
+  contexto TEXT NULL,
   orden INT NOT NULL DEFAULT 0,
   activo TINYINT(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (id),
@@ -224,6 +225,7 @@ CREATE TABLE preguntas (
 CREATE TABLE niveles_madurez (
   valor INT NOT NULL,
   descripcion VARCHAR(150) NOT NULL,
+  significado TEXT NULL,
   PRIMARY KEY (valor),
   CONSTRAINT chk_niveles_valor CHECK (valor BETWEEN 1 AND 5)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -295,6 +297,7 @@ CREATE TABLE respuestas (
 CREATE TABLE evaluacion_externa (
   id INT NOT NULL AUTO_INCREMENT,
   cuestionario_id INT NOT NULL,
+  participacion_seaes VARCHAR(30) NULL,
   participacion_previa TINYINT(1) NOT NULL DEFAULT 0,
   anio_participacion INT NULL,
   acreditaciones TINYINT(1) NOT NULL DEFAULT 0,

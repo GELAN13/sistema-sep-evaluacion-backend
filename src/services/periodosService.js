@@ -122,6 +122,7 @@ class PeriodosService {
           numero: fila.rubro_numero,
           nombre: fila.rubro_nombre,
           descripcion: fila.rubro_descripcion,
+          contexto: fila.rubro_contexto || null,
           activo: fila.rubro_activo,
           preguntas: []
         });
@@ -197,12 +198,54 @@ class PeriodosService {
     return { mensaje: 'Pregunta actualizada.', pregunta: rows[0] };
   }
 
+  /** Devuelve la escala de madurez configurada. */
+  async listarEscala() {
+    const { rows } = await db.query(queries.ESCALA);
+    return { escala: rows };
+  }
+
+  /** Actualiza la etiqueta y el significado de un nivel de madurez. */
+  async actualizarNivel(valor, datos = {}, adminId) {
+    const nivel = exigirEntero(valor, 'nivel de madurez', { min: 1, max: 5 });
+    const descripcion = datos.descripcion
+      ? exigirTexto(datos.descripcion, 'descripción del nivel', { min: 3, max: 150 })
+      : null;
+    const significado = datos.significado
+      ? exigirTexto(datos.significado, 'significado del nivel', { min: 10, max: 2000 })
+      : null;
+
+    const { rows: existentes } = await db.query(
+      'SELECT valor FROM niveles_madurez WHERE valor = ?',
+      [nivel]
+    );
+    if (existentes.length === 0) {
+      throw new AppError(404, 'Nivel de madurez no encontrado.', 'NIVEL_NO_ENCONTRADO');
+    }
+
+    await db.query(queries.ACTUALIZAR_NIVEL, [descripcion, significado, nivel]);
+    const { rows } = await db.query(
+      'SELECT valor, descripcion, significado FROM niveles_madurez WHERE valor = ?',
+      [nivel]
+    );
+    await bitacora.registrar({
+      usuarioId: adminId,
+      accion: 'NIVEL_MADUREZ_ACTUALIZADO',
+      entidad: 'niveles_madurez',
+      entidadId: nivel,
+      detalle: { descripcion, significado }
+    });
+    return { mensaje: 'Nivel de madurez actualizado.', nivel: rows[0] };
+  }
+
   /** Actualiza los datos de un rubro. */
   async actualizarRubro(rubroId, datos = {}, adminId) {
     const id = exigirEntero(rubroId, 'rubro', { min: 1 });
     const nombre = datos.nombre ? exigirTexto(datos.nombre, 'nombre del rubro', { min: 5, max: 180 }) : null;
     const descripcion = datos.descripcion
       ? exigirTexto(datos.descripcion, 'descripción', { min: 10, max: 2000 })
+      : null;
+    const contexto = datos.contexto
+      ? exigirTexto(datos.contexto, 'explicación de la dimensión', { min: 20, max: 4000 })
       : null;
     const activo = parsearBooleano(datos.activo, 'activo');
 
@@ -215,9 +258,10 @@ class PeriodosService {
       `UPDATE rubros
        SET nombre = COALESCE(?, nombre),
            descripcion = COALESCE(?, descripcion),
+           contexto = COALESCE(?, contexto),
            activo = COALESCE(?, activo)
        WHERE id = ?`,
-      [nombre, descripcion, activo, id]
+      [nombre, descripcion, contexto, activo, id]
     );
     const { rows } = await db.query('SELECT * FROM rubros WHERE id = ?', [id]);
     await bitacora.registrar({

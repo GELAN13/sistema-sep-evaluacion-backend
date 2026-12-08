@@ -3,83 +3,19 @@
  *
  * - Recupera subsistemas, instituciones, usuarios y respuestas del respaldo
  *   MySQL original (database/dump-extraido.json).
- * - Crea el instrumento vigente: 7 rubros con 5 reactivos cada uno.
+ * - Crea el instrumento oficial vigente: 7 dimensiones con los reactivos
+ *   definidos en `RUBROS_BASE`.
  * - Crea periodos, aviso de privacidad, solicitudes de acceso de ejemplo y
  *   cuestionarios cerrados de demostración para el tablero.
  */
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
-const { RUBROS_BASE, ESCALA } = require('../src/config/constants');
+const { RUBROS_BASE, ESCALA, AVISO_PRIVACIDAD } = require('../src/config/constants');
 const documentos = require('../src/services/documentosService');
 
 const RUTA_DUMP = path.resolve(__dirname, '../database/dump-extraido.json');
 const RUTA_UPLOADS = path.resolve(__dirname, '../uploads/validaciones');
-
-const PREGUNTAS = [
-  // Rubro 1 - Gobernanza y gestión institucional
-  '¿La institución cuenta con órganos colegiados activos y reglamentos actualizados que orientan la toma de decisiones?',
-  '¿Se publican de manera transparente los informes de gestión, presupuesto y resultados institucionales?',
-  '¿Existen mecanismos formales de rendición de cuentas y contraloría ante la comunidad educativa?',
-  '¿Los procesos de designación de autoridades se realizan conforme a la normatividad vigente?',
-  '¿Se aplican protocolos de ética, integridad y prevención de conflictos de interés?',
-  // Rubro 2 - Desarrollo académico y formación profesional
-  '¿Los programas educativos cuentan con planes de estudio pertinentes y actualizados?',
-  '¿La planta docente posee el perfil y la habilitación requeridos para los programas que imparte?',
-  '¿Existen mecanismos de tutoría y acompañamiento para las trayectorias escolares del estudiantado?',
-  '¿Se evalúa de forma sistemática la satisfacción y el logro de aprendizaje de las personas estudiantes?',
-  '¿La institución promueve la formación continua y la profesionalización del personal docente?',
-  // Rubro 3 - Investigación y generación de conocimiento
-  '¿La institución cuenta con líneas de investigación y cuerpos académicos consolidados?',
-  '¿Se destina financiamiento institucional o externo a proyectos de investigación?',
-  '¿Los productos de investigación se difunden en revistas, congresos o repositorios institucionales?',
-  '¿Existe vinculación entre la investigación y la solución de problemáticas del entorno?',
-  '¿Se reconoce y estimula la producción científica del personal académico?',
-  // Rubro 4 - Vinculación y responsabilidad social
-  '¿La institución cuenta con convenios activos con los sectores productivo, social y gubernamental?',
-  '¿El servicio social y las prácticas profesionales se vinculan con la formación y el entorno?',
-  '¿Se desarrollan proyectos de extensión y responsabilidad social con la comunidad?',
-  '¿Existe seguimiento a la inserción laboral y el desarrollo profesional de las personas egresadas?',
-  '¿La institución rinde cuentas del impacto social de sus programas y proyectos?',
-  // Rubro 5 - Inclusión, equidad e interculturalidad
-  '¿Las instalaciones y servicios institucionales cuentan con condiciones de accesibilidad universal?',
-  '¿Existen programas de becas y apoyos para estudiantes en situación de vulnerabilidad?',
-  '¿Se implementan protocolos de igualdad de género y erradicación de la violencia?',
-  '¿La institución atiende la diversidad cultural y lingüística de su comunidad?',
-  '¿Se ofrece acompañamiento psicopedagógico para prevenir el abandono escolar?',
-  // Rubro 6 - Evaluación institucional y mejora continua
-  '¿La institución cuenta con un sistema de información para la gestión y el seguimiento de indicadores?',
-  '¿Los programas educativos cuentan con acreditaciones o evaluaciones externas vigentes?',
-  '¿Se evalúa periódicamente el desempeño institucional y de los procesos académicos?',
-  '¿Los resultados de la evaluación se utilizan para implementar planes de mejora?',
-  '¿Se da seguimiento y se documenta el cumplimiento de los planes de mejora?',
-  // Rubro 7 - Vanguardia, innovación social y desarrollo tecnológico
-  '¿La institución incorpora tecnologías digitales en los procesos de enseñanza-aprendizaje?',
-  '¿Existen laboratorios, talleres o espacios de innovación y prototipado?',
-  '¿Se apoya el emprendimiento social y la transferencia de tecnología?',
-  '¿La institución participa en redes de innovación y cooperación académica?',
-  '¿Se evalúa el impacto de la innovación en la calidad educativa?'
-];
-
-const AVISO_PRIVACIDAD = `AVISO DE PRIVACIDAD PARA LA EVALUACIÓN DIAGNÓSTICA DE INSTITUCIONES DE EDUCACIÓN SUPERIOR
-
-La Secretaría de Educación de Veracruz (SEV), a través de la Dirección General de Evaluación, es responsable del tratamiento de los datos personales que usted proporcione al registrar su cuenta institucional y al responder el instrumento de evaluación diagnóstica.
-
-Finalidades del tratamiento:
-1. Verificar la identidad y el carácter de responsable de la institución de educación superior.
-2. Administrar el acceso al Portal IES y dar seguimiento a la participación institucional.
-3. Integrar, resguardar y analizar las respuestas de cada periodo de evaluación.
-4. Generar indicadores, reportes y comparativas para la toma de decisiones educativas.
-
-Datos que se recaban: nombre completo, cargo, número de empleado o matrícula, correo electrónico, teléfono y documento de validación institucional, así como las respuestas del cuestionario.
-
-Transferencias: la información agregada podrá compartirse con las áreas competentes de la SEV y, en su caso, con autoridades educativas federales, únicamente para fines estadísticos y de evaluación. No se comercializan datos personales.
-
-Conservación y seguridad: los datos se conservan durante el tiempo necesario para cumplir con las finalidades señaladas y se protegen mediante controles de acceso, cifrado de contraseñas y registros de auditoría.
-
-Derechos ARCO: usted puede solicitar el acceso, rectificación, cancelación u oposición al tratamiento de sus datos personales a través de la unidad de transparencia de la Secretaría de Educación de Veracruz.
-
-Al marcar la opción de aceptación, usted manifiesta que ha leído y comprendido este aviso y otorga su consentimiento para el tratamiento de sus datos personales en los términos descritos.`;
 
 const textoAscii = (texto) =>
   String(texto || '')
@@ -122,8 +58,8 @@ const sembrar = async (cliente) => {
   // Niveles de madurez
   for (const nivel of ESCALA) {
     await cliente.query(
-      'INSERT INTO niveles_madurez (valor, descripcion) VALUES (?, ?)',
-      [nivel.valor, nivel.descripcion]
+      'INSERT INTO niveles_madurez (valor, descripcion, significado) VALUES (?, ?, ?)',
+      [nivel.valor, nivel.descripcion, nivel.significado || null]
     );
   }
 
@@ -279,8 +215,8 @@ const sembrar = async (cliente) => {
   // Aviso de privacidad
   const aviso = await cliente.query(
     `INSERT INTO avisos_privacidad (titulo, contenido, version, activo)
-     VALUES (?, ?, '1.0', TRUE)`,
-    ['Aviso de Privacidad de la Evaluación Diagnóstica IES 2026', AVISO_PRIVACIDAD]
+     VALUES (?, ?, '2.0', TRUE)`,
+    ['Aviso de Privacidad Integral de la Evaluación Diagnóstica IES 2026', AVISO_PRIVACIDAD]
   );
   const avisoId = aviso.insertId;
 
@@ -298,22 +234,25 @@ const sembrar = async (cliente) => {
 
   // Instrumento
   const idsPreguntas = [];
+  const preguntasPorRubro = new Map();
   for (const rubro of RUBROS_BASE) {
     const insertado = await cliente.query(
-      `INSERT INTO rubros (numero, nombre, descripcion, orden)
-       VALUES (?,?,?,?)`,
-      [rubro.numero, rubro.nombre, rubro.descripcion, rubro.numero]
+      `INSERT INTO rubros (numero, nombre, descripcion, contexto, orden)
+       VALUES (?,?,?,?,?)`,
+      [rubro.numero, rubro.nombre, rubro.descripcion, rubro.contexto || null, rubro.numero]
     );
     const rubroId = insertado.insertId;
-    for (let numero = 1; numero <= 5; numero += 1) {
-      const texto = PREGUNTAS[(rubro.numero - 1) * 5 + (numero - 1)];
-      const pregunta = await cliente.query(
+    const idsRubro = [];
+    for (const pregunta of rubro.preguntas) {
+      const insertada = await cliente.query(
         `INSERT INTO preguntas (rubro_id, numero, texto, version)
-         VALUES (?,?,?,'1.0')`,
-        [rubroId, numero, texto]
+         VALUES (?,?,?,'2.0')`,
+        [rubroId, pregunta.numero, pregunta.texto]
       );
-      idsPreguntas.push(pregunta.insertId);
+      idsRubro.push(insertada.insertId);
+      idsPreguntas.push(insertada.insertId);
     }
+    preguntasPorRubro.set(rubro.numero, idsRubro);
   }
 
   // Respuestas del respaldo
@@ -365,22 +304,29 @@ const sembrar = async (cliente) => {
     const cuestionarioId = cuestionario.insertId;
 
     const valores = [];
+    const respondidas = new Set();
     let suma = 0;
     let conteo = 0;
     for (const [preguntaVieja, valor] of respuestasViejas.entries()) {
       const rubro = Math.ceil(preguntaVieja / 5);
       const numero = ((preguntaVieja - 1) % 5) + 1;
       if (rubro > 6) continue;
-      const indice = (rubro - 1) * 5 + (numero - 1);
-      valores.push([idsPreguntas[indice], valor]);
+      const idsRubro = preguntasPorRubro.get(rubro) || [];
+      const preguntaId = idsRubro[numero - 1];
+      if (!preguntaId || respondidas.has(preguntaId)) continue;
+      valores.push([preguntaId, valor]);
+      respondidas.add(preguntaId);
       suma += valor;
       conteo += 1;
     }
     const promedio = conteo > 0 ? Math.max(1, Math.min(5, Math.round(suma / conteo))) : 3;
-    for (let numero = 1; numero <= 5; numero += 1) {
-      const indice = 6 * 5 + (numero - 1);
-      const valorRubro7 = Math.max(1, Math.min(5, promedio + (numero % 2 === 0 ? 0 : -1) + (numero === 5 ? 1 : 0)));
-      valores.push([idsPreguntas[indice], valorRubro7]);
+    // Completa los reactivos nuevos que no existían en el respaldo original.
+    for (let indice = 0; indice < idsPreguntas.length; indice += 1) {
+      const preguntaId = idsPreguntas[indice];
+      if (respondidas.has(preguntaId)) continue;
+      const valor = Math.max(1, Math.min(5, promedio + (indice % 2 === 0 ? 0 : -1)));
+      valores.push([preguntaId, valor]);
+      respondidas.add(preguntaId);
     }
 
     for (const [preguntaId, valor] of valores) {

@@ -51,7 +51,8 @@ module.exports = {
   INSTRUMENTO: `
     SELECT
       r.id AS rubro_id, r.numero AS rubro_numero, r.nombre AS rubro_nombre,
-      r.descripcion AS rubro_descripcion, r.orden, r.activo AS rubro_activo,
+      r.descripcion AS rubro_descripcion, r.contexto AS rubro_contexto,
+      r.orden, r.activo AS rubro_activo,
       p.id AS pregunta_id, p.numero, p.texto, p.version, p.activo AS pregunta_activa
     FROM rubros r
     LEFT JOIN preguntas p ON p.rubro_id = r.id
@@ -59,6 +60,19 @@ module.exports = {
   `,
 
   RUBRO_POR_ID: `SELECT * FROM rubros WHERE id = ?`,
+
+  ESCALA: `
+    SELECT valor, descripcion, significado
+    FROM niveles_madurez
+    ORDER BY valor ASC
+  `,
+
+  ACTUALIZAR_NIVEL: `
+    UPDATE niveles_madurez
+    SET descripcion = COALESCE(?, descripcion),
+        significado = COALESCE(?, significado)
+    WHERE valor = ?
+  `,
 
   INSERTAR_PREGUNTA: `
     INSERT INTO preguntas (rubro_id, numero, texto, version, activo)

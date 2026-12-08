@@ -4,3 +4,5 @@ npm-debug.log*
 coverage/
 uploads/validaciones/*
 !uploads/validaciones/.gitkeep
+~$* 
+*.tmp 

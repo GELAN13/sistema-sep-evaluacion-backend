@@ -68,12 +68,18 @@ module.exports = {
   RUBROS_CON_PREGUNTAS: `
     SELECT
       r.id AS rubro_id, r.numero AS rubro_numero, r.nombre AS rubro_nombre,
-      r.descripcion AS rubro_descripcion, r.orden,
+      r.descripcion AS rubro_descripcion, r.contexto AS rubro_contexto, r.orden,
       p.id AS pregunta_id, p.numero AS pregunta_numero, p.texto AS pregunta_texto, p.version
     FROM rubros r
     LEFT JOIN preguntas p ON p.rubro_id = r.id AND p.activo = TRUE
     WHERE r.activo = TRUE
     ORDER BY r.orden ASC, p.numero ASC
+  `,
+
+  ESCALA: `
+    SELECT valor, descripcion, significado
+    FROM niveles_madurez
+    ORDER BY valor ASC
   `,
 
   RESPUESTAS: `
@@ -87,7 +93,10 @@ module.exports = {
   `,
 
   CONTAR_RESPUESTAS: `
-    SELECT CAST(COUNT(*) AS SIGNED) AS respondidas FROM respuestas WHERE cuestionario_id = ?
+    SELECT CAST(COUNT(*) AS SIGNED) AS respondidas
+    FROM respuestas r
+    JOIN preguntas p ON p.id = r.pregunta_id AND p.activo = TRUE
+    WHERE r.cuestionario_id = ?
   `,
 
   VALIDAR_PREGUNTAS: `
@@ -106,10 +115,11 @@ module.exports = {
 
   UPSERT_EVALUACION_EXTERNA: `
     INSERT INTO evaluacion_externa
-      (cuestionario_id, participacion_previa, anio_participacion, acreditaciones,
-       especificacion_acreditacion, comentarios)
-    VALUES (?,?,?,?,?,?)
+      (cuestionario_id, participacion_seaes, participacion_previa, anio_participacion,
+       acreditaciones, especificacion_acreditacion, comentarios)
+    VALUES (?,?,?,?,?,?,?)
     ON DUPLICATE KEY UPDATE
+      participacion_seaes = VALUES(participacion_seaes),
       participacion_previa = VALUES(participacion_previa),
       anio_participacion = VALUES(anio_participacion),
       acreditaciones = VALUES(acreditaciones),
@@ -133,7 +143,7 @@ module.exports = {
 
   RESULTADOS_POR_RUBRO: `
     SELECT
-      rb.id AS rubro_id, rb.numero, rb.nombre, rb.descripcion,
+      rb.id AS rubro_id, rb.numero, rb.nombre, rb.descripcion, rb.contexto,
       CAST(COUNT(res.id) AS SIGNED) AS total_respuestas,
       CAST(SUM(CASE WHEN res.valor = 1 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_1,
       CAST(SUM(CASE WHEN res.valor = 2 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_2,
@@ -145,7 +155,7 @@ module.exports = {
     LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE
     LEFT JOIN respuestas res ON res.pregunta_id = p.id AND res.cuestionario_id = ?
     WHERE rb.activo = TRUE
-    GROUP BY rb.id, rb.numero, rb.nombre, rb.descripcion, rb.orden
+    GROUP BY rb.id, rb.numero, rb.nombre, rb.descripcion, rb.contexto, rb.orden
     ORDER BY rb.orden ASC, rb.numero ASC
   `,
 

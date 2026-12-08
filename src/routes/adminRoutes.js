@@ -42,6 +42,8 @@ router.get('/aviso', asyncHandler(periodosController.aviso));
 router.post('/aviso', asyncHandler(periodosController.publicarAviso));
 
 router.get('/instrumento', asyncHandler(periodosController.instrumento));
+router.get('/escala', asyncHandler(periodosController.escala));
+router.patch('/escala/:valor', asyncHandler(periodosController.actualizarNivel));
 router.post('/rubros/:rubroId/preguntas', asyncHandler(periodosController.agregarPregunta));
 router.patch('/rubros/:id', asyncHandler(periodosController.actualizarRubro));
 router.patch('/preguntas/:id', asyncHandler(periodosController.actualizarPregunta));
