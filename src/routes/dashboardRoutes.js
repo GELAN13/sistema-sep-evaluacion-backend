@@ -2,7 +2,11 @@
 const express = require('express');
 
 const dashboardController = require('../controllers/dashboardController');
-const { verificarToken, permitirRoles } = require('../middlewares/authMiddleware');
+const {
+  verificarToken,
+  exigirPasswordActualizada,
+  permitirRoles
+} = require('../middlewares/authMiddleware');
 const { ROLES } = require('../config/constants');
 const { asyncHandler } = require('../utils/asyncHandler');
 
@@ -10,6 +14,7 @@ const router = express.Router();
 
 router.use(
   verificarToken,
+  exigirPasswordActualizada,
   permitirRoles(ROLES.PRINCIPAL, ROLES.CONSULTA, ROLES.SUBSISTEMA, ROLES.INSTITUCION)
 );
 

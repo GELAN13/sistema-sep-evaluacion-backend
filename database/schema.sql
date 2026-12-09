@@ -150,6 +150,35 @@ CREATE TABLE solicitudes_acceso (
     ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE solicitudes_recuperacion (
+  id INT NOT NULL AUTO_INCREMENT,
+  folio VARCHAR(24) NOT NULL,
+  usuario_id INT NULL,
+  email VARCHAR(150) NOT NULL,
+  motivo VARCHAR(500) NOT NULL,
+  estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+  motivo_rechazo VARCHAR(500) NULL,
+  revisado_por INT NULL,
+  revisado_en DATETIME NULL,
+  correo_enviado_en DATETIME NULL,
+  creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- Garantiza una sola solicitud pendiente por correo.
+  email_pendiente VARCHAR(150)
+    GENERATED ALWAYS AS (IF(estado = 'PENDIENTE', LOWER(email), NULL)) STORED,
+  PRIMARY KEY (id),
+  UNIQUE KEY ux_recuperacion_folio (folio),
+  UNIQUE KEY ux_recuperacion_pendiente_email (email_pendiente),
+  KEY idx_recuperacion_estado (estado),
+  KEY idx_recuperacion_usuario (usuario_id),
+  CONSTRAINT chk_recuperacion_estado CHECK (estado IN ('PENDIENTE', 'APROBADA', 'RECHAZADA')),
+  CONSTRAINT fk_recuperacion_usuario
+    FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_recuperacion_revisor
+    FOREIGN KEY (revisado_por) REFERENCES usuarios (id)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ----------------------------------------------------------------------------
 -- 3. Periodos, aviso de privacidad e instrumento
 -- ----------------------------------------------------------------------------

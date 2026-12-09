@@ -120,13 +120,26 @@ const plantilla = (titulo, contenido, pie = '') => `
   </div>
 `;
 
+/** Escapa texto dinámico antes de insertarlo en una plantilla HTML. */
+const escaparHtml = (valor) =>
+  String(valor ?? '').replace(/[&<>"']/g, (caracter) => {
+    const entidades = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    };
+    return entidades[caracter];
+  });
+
 /** Genera el bloque HTML con las credenciales de acceso. */
 const credenciales = (email, password) => `
   <table style="border-collapse:collapse;margin:14px 0;width:100%">
     <tr><td style="padding:8px 12px;background:#fbf3f5;border:1px solid #ecd6dc"><strong>Correo</strong></td>
-        <td style="padding:8px 12px;border:1px solid #ecd6dc">${email}</td></tr>
+        <td style="padding:8px 12px;border:1px solid #ecd6dc">${escaparHtml(email)}</td></tr>
     <tr><td style="padding:8px 12px;background:#fbf3f5;border:1px solid #ecd6dc"><strong>Contraseña temporal</strong></td>
-        <td style="padding:8px 12px;border:1px solid #ecd6dc;font-family:Consolas,monospace;font-size:16px">${password}</td></tr>
+        <td style="padding:8px 12px;border:1px solid #ecd6dc;font-family:Consolas,monospace;font-size:16px">${escaparHtml(password)}</td></tr>
   </table>
 `;
 
@@ -135,12 +148,12 @@ const correoSolicitudRecibida = async ({ solicitud, institucion, subsistema }) =
   const asunto = `Solicitud de acceso recibida · ${solicitud.folio}`;
   const html = plantilla(
     'Solicitud recibida',
-    `<p>Hola <strong>${solicitud.titulo} ${solicitud.nombre_completo}</strong>:</p>
+    `<p>Hola <strong>${escaparHtml(solicitud.titulo)} ${escaparHtml(solicitud.nombre_completo)}</strong>:</p>
      <p>Recibimos tu solicitud de acceso como responsable de
-     <strong>${institucion}</strong> (${subsistema}).</p>
+     <strong>${escaparHtml(institucion)}</strong> (${escaparHtml(subsistema)}).</p>
      <p>El administrador de accesos de la SEV revisará el documento de validación que adjuntaste.
      Cuando sea aprobada recibirás un correo con tus credenciales de acceso.</p>
-     <p><strong>Folio:</strong> ${solicitud.folio}</p>`
+     <p><strong>Folio:</strong> ${escaparHtml(solicitud.folio)}</p>`
   );
   return enviar({ destinatario: solicitud.email, asunto, html });
 };
@@ -150,12 +163,12 @@ const correoAccesoAprobado = async ({ usuario, password, institucion, subsistema
   const asunto = 'Acceso aprobado al Sistema de Evaluación IES';
   const html = plantilla(
     'Acceso aprobado',
-    `<p>Hola <strong>${usuario.titulo} ${usuario.nombre_completo}</strong>:</p>
-     <p>Tu registro como responsable de <strong>${institucion}</strong> (${subsistema})
+    `<p>Hola <strong>${escaparHtml(usuario.titulo)} ${escaparHtml(usuario.nombre_completo)}</strong>:</p>
+     <p>Tu registro como responsable de <strong>${escaparHtml(institucion)}</strong> (${escaparHtml(subsistema)})
      fue verificado y aprobado.</p>
      ${credenciales(usuario.email, password)}
      <p>Ingresa en <a href="${env.appUrl}/login">${env.appUrl}/login</a>.
-     Por seguridad, cambia la contraseña después de tu primer inicio de sesión.</p>`
+     Por seguridad, el sistema te pedirá cambiar la contraseña temporal al iniciar sesión.</p>`
   );
   return enviar({ destinatario: usuario.email, asunto, html });
 };
@@ -165,9 +178,9 @@ const correoSolicitudRechazada = async ({ solicitud, institucion, motivo }) => {
   const asunto = `Solicitud de acceso ${solicitud.folio} · requiere corrección`;
   const html = plantilla(
     'Solicitud no aprobada',
-    `<p>Hola <strong>${solicitud.titulo} ${solicitud.nombre_completo}</strong>:</p>
-     <p>La solicitud para <strong>${institucion}</strong> no fue aprobada en esta revisión.</p>
-     <p><strong>Motivo:</strong> ${motivo}</p>
+    `<p>Hola <strong>${escaparHtml(solicitud.titulo)} ${escaparHtml(solicitud.nombre_completo)}</strong>:</p>
+     <p>La solicitud para <strong>${escaparHtml(institucion)}</strong> no fue aprobada en esta revisión.</p>
+     <p><strong>Motivo:</strong> ${escaparHtml(motivo)}</p>
      <p>Puedes corregir la información y registrar una nueva solicitud.</p>`
   );
   return enviar({ destinatario: solicitud.email, asunto, html });
@@ -178,7 +191,7 @@ const correoRestablecimiento = async ({ usuario, password }) => {
   const asunto = 'Restablecimiento de contraseña · Sistema de Evaluación IES';
   const html = plantilla(
     'Nueva contraseña temporal',
-    `<p>Hola <strong>${usuario.titulo || ''} ${usuario.nombre_completo}</strong>:</p>
+    `<p>Hola <strong>${escaparHtml(usuario.titulo || '')} ${escaparHtml(usuario.nombre_completo)}</strong>:</p>
      <p>El administrador de la SEV restableció tu acceso. Utiliza las siguientes credenciales:</p>
      ${credenciales(usuario.email, password)}
      <p>Al ingresar se te pedirá establecer una nueva contraseña.</p>`
@@ -191,9 +204,9 @@ const correoReaperturaAutorizada = async ({ usuario, institucion, periodo }) => 
   const asunto = `Reapertura autorizada · ${periodo}`;
   const html = plantilla(
     'Tu cuestionario fue reabierto',
-    `<p>Hola <strong>${usuario?.titulo || ''} ${usuario?.nombre_completo || 'responsable'}</strong>:</p>
-     <p>La SEV autorizó la reapertura del cuestionario de <strong>${institucion}</strong>
-     correspondiente al periodo <strong>${periodo}</strong>.</p>
+    `<p>Hola <strong>${escaparHtml(usuario?.titulo || '')} ${escaparHtml(usuario?.nombre_completo || 'responsable')}</strong>:</p>
+     <p>La SEV autorizó la reapertura del cuestionario de <strong>${escaparHtml(institucion)}</strong>
+     correspondiente al periodo <strong>${escaparHtml(periodo)}</strong>.</p>
      <p>Ingresa al portal, corrige las respuestas necesarias y vuelve a cerrar la evaluación.
      Al confirmar el cierre, el cuestionario quedará nuevamente inmutable.</p>`
   );
@@ -207,12 +220,81 @@ const correoNuevaSolicitudAdmin = async ({ admins, solicitud, institucion, subsi
     'Nueva solicitud de acceso',
     `<p>Se recibió una solicitud de acceso pendiente de revisión:</p>
      <ul>
-       <li><strong>Folio:</strong> ${solicitud.folio}</li>
-       <li><strong>Responsable:</strong> ${solicitud.titulo} ${solicitud.nombre_completo}</li>
-       <li><strong>Institución:</strong> ${institucion} (${subsistema})</li>
-       <li><strong>Correo:</strong> ${solicitud.email}</li>
+       <li><strong>Folio:</strong> ${escaparHtml(solicitud.folio)}</li>
+       <li><strong>Responsable:</strong> ${escaparHtml(solicitud.titulo)} ${escaparHtml(solicitud.nombre_completo)}</li>
+       <li><strong>Institución:</strong> ${escaparHtml(institucion)} (${escaparHtml(subsistema)})</li>
+       <li><strong>Correo:</strong> ${escaparHtml(solicitud.email)}</li>
      </ul>
      <p>Revisa el documento de validación en el módulo de solicitudes.</p>`
+  );
+  return Promise.all(
+    admins.map((admin) => enviar({ destinatario: admin.email, asunto, html }))
+  );
+};
+
+/** Confirma al usuario que su solicitud de recuperación fue recibida. */
+const correoSolicitudRecuperacionRecibida = async ({ usuario, solicitud }) => {
+  const asunto = `Solicitud de recuperación recibida · ${solicitud.folio}`;
+  const html = plantilla(
+    'Solicitud de recuperación recibida',
+    `<p>Hola <strong>${escaparHtml(usuario.titulo || '')} ${escaparHtml(usuario.nombre_completo)}</strong>:</p>
+     <p>Recibimos su solicitud para recuperar el acceso a su cuenta.</p>
+     <p><strong>Folio de seguimiento:</strong> ${escaparHtml(solicitud.folio)}</p>
+     <p><strong>Motivo registrado:</strong> ${escaparHtml(solicitud.motivo)}</p>
+     <p>El administrador de accesos de la SEV revisará la solicitud. Si es aprobada,
+     recibirá un correo con una contraseña temporal. Al ingresar, el sistema le pedirá
+     establecer una nueva contraseña.</p>
+     <p>Puede consultar el estado en
+     <a href="${env.appUrl}/consulta-recuperacion">${env.appUrl}/consulta-recuperacion</a>.</p>`
+  );
+  return enviar({ destinatario: usuario.email, asunto, html });
+};
+
+/** Envía la contraseña temporal cuando se aprueba una recuperación. */
+const correoRecuperacionAprobada = async ({ usuario, password, folio }) => {
+  const asunto = `Recuperación aprobada · ${folio}`;
+  const html = plantilla(
+    'Recuperación de contraseña aprobada',
+    `<p>Hola <strong>${escaparHtml(usuario.titulo || '')} ${escaparHtml(usuario.nombre_completo)}</strong>:</p>
+     <p>Su solicitud de recuperación <strong>${escaparHtml(folio)}</strong> fue aprobada.
+     Utilice las siguientes credenciales temporales:</p>
+     ${credenciales(usuario.email, password)}
+     <p><strong>Importante:</strong> al ingresar, el sistema le solicitará cambiar esta
+     contraseña temporal. Hasta que realice el cambio no podrá utilizar el resto del sistema.</p>
+     <p>Ingrese en <a href="${env.appUrl}/login">${env.appUrl}/login</a>.</p>`
+  );
+  return enviar({ destinatario: usuario.email, asunto, html });
+};
+
+/** Notifica el rechazo de una solicitud de recuperación. */
+const correoRecuperacionRechazada = async ({ usuario, folio, motivo }) => {
+  const asunto = `Solicitud de recuperación ${folio} · no aprobada`;
+  const html = plantilla(
+    'Solicitud de recuperación no aprobada',
+    `<p>Hola <strong>${escaparHtml(usuario.titulo || '')} ${escaparHtml(usuario.nombre_completo)}</strong>:</p>
+     <p>Su solicitud de recuperación <strong>${escaparHtml(folio)}</strong> no fue aprobada.</p>
+     <p><strong>Motivo:</strong> ${escaparHtml(motivo)}</p>
+     <p>Si considera que se trata de un error, comuníquese con el administrador de accesos
+     de la Secretaría de Educación de Veracruz.</p>`
+  );
+  return enviar({ destinatario: usuario.email, asunto, html });
+};
+
+/** Avisa a los administradores de una nueva solicitud de recuperación. */
+const correoNuevaRecuperacionAdmin = async ({ admins, usuario, solicitud }) => {
+  const asunto = `Nueva recuperación de contraseña · ${solicitud.folio}`;
+  const html = plantilla(
+    'Nueva solicitud de recuperación',
+    `<p>Se recibió una solicitud de recuperación de contraseña pendiente de revisión:</p>
+     <ul>
+       <li><strong>Folio:</strong> ${escaparHtml(solicitud.folio)}</li>
+       <li><strong>Usuario:</strong> ${escaparHtml(usuario.titulo || '')} ${escaparHtml(usuario.nombre_completo)}</li>
+       <li><strong>Correo:</strong> ${escaparHtml(solicitud.email)}</li>
+       <li><strong>Número de empleado / matrícula:</strong> ${escaparHtml(usuario.numero_empleado || 'No registrado')}</li>
+       <li><strong>Motivo:</strong> ${escaparHtml(solicitud.motivo)}</li>
+     </ul>
+     <p>Verifique la identidad del solicitante por los canales institucionales antes de aprobar.</p>
+     <p>Revise la solicitud en el módulo de recuperaciones del panel administrativo.</p>`
   );
   return Promise.all(
     admins.map((admin) => enviar({ destinatario: admin.email, asunto, html }))
@@ -226,5 +308,9 @@ module.exports = {
   correoSolicitudRechazada,
   correoRestablecimiento,
   correoReaperturaAutorizada,
-  correoNuevaSolicitudAdmin
+  correoNuevaSolicitudAdmin,
+  correoSolicitudRecuperacionRecibida,
+  correoRecuperacionAprobada,
+  correoRecuperacionRechazada,
+  correoNuevaRecuperacionAdmin
 };

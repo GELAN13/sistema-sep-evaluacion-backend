@@ -111,7 +111,10 @@ class AuthService {
     const hash = await bcrypt.hash(nueva, 10);
     await db.query(authQueries.ACTUALIZAR_PASSWORD, [usuarioId, hash]);
 
-    return { mensaje: 'Contraseña actualizada correctamente.' };
+    return {
+      mensaje: 'Contraseña actualizada correctamente.',
+      debe_cambiar_password: false
+    };
   }
 }
 

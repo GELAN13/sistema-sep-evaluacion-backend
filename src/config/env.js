@@ -28,6 +28,15 @@ const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
   .map((origen) => origen.trim())
   .filter(Boolean);
 
+/** Interpreta TRUST_PROXY para Express (false, true, número o rango). */
+const parsearTrustProxy = (valor) => {
+  if (valor === undefined || valor === '') return false;
+  if (valor === 'true') return true;
+  if (valor === 'false') return false;
+  const numero = Number(valor);
+  return Number.isNaN(numero) ? valor : numero;
+};
+
 const raiz = path.resolve(__dirname, '../..');
 const uploadDir = path.resolve(raiz, process.env.UPLOAD_DIR || 'uploads/validaciones');
 
@@ -44,10 +53,30 @@ if (mailMode === 'smtp' && !process.env.SMTP_HOST) {
   );
 }
 
+// Avisos de configuración para despliegues en producción.
+if (nodeEnv === 'production') {
+  if (mailMode === 'console') {
+    console.warn(
+      '[CONFIG] MAIL_MODE=console en producción: los correos de recuperación no se entregarán a buzones reales.'
+    );
+  }
+  if (corsOrigins.some((origen) => /localhost|127\.0\.0\.1/.test(origen))) {
+    console.warn(
+      '[CONFIG] CORS_ORIGIN contiene direcciones locales en producción. Ajuste el dominio público.'
+    );
+  }
+  if (/localhost|127\.0\.0\.1/.test(process.env.APP_URL || '')) {
+    console.warn(
+      '[CONFIG] APP_URL apunta a localhost en producción. Los enlaces de los correos serán incorrectos.'
+    );
+  }
+}
+
 const env = {
   nodeEnv,
   esProduccion: nodeEnv === 'production',
   port: Number(process.env.PORT) || 4000,
+  trustProxy: parsearTrustProxy(process.env.TRUST_PROXY),
   db: {
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT) || 3306,

@@ -33,4 +33,28 @@ const registroLimiter = rateLimit({
   message: mensajeLimite('Se alcanzó el límite de registros. Intente más tarde.')
 });
 
-module.exports = { apiLimiter, loginLimiter, registroLimiter };
+/** Limita las solicitudes públicas de recuperación de contraseña. */
+const recuperacionLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 8,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: mensajeLimite('Se alcanzó el límite de solicitudes de recuperación. Intente más tarde.')
+});
+
+/** Limita las consultas públicas por folio. */
+const consultaPublicaLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: mensajeLimite('Demasiadas consultas. Intente nuevamente en unos minutos.')
+});
+
+module.exports = {
+  apiLimiter,
+  loginLimiter,
+  registroLimiter,
+  recuperacionLimiter,
+  consultaPublicaLimiter
+};

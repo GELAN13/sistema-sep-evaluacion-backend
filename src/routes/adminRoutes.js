@@ -3,22 +3,32 @@ const express = require('express');
 
 const adminController = require('../controllers/adminController');
 const solicitudesController = require('../controllers/solicitudesController');
+const recuperacionController = require('../controllers/recuperacionController');
 const periodosController = require('../controllers/periodosController');
-const { verificarToken, permitirAdmin, permitirRoles } = require('../middlewares/authMiddleware');
+const {
+  verificarToken,
+  exigirPasswordActualizada,
+  permitirAdmin,
+  permitirRoles
+} = require('../middlewares/authMiddleware');
 const { ROLES } = require('../config/constants');
 const { asyncHandler } = require('../utils/asyncHandler');
 
 const router = express.Router();
 
-router.use(verificarToken, permitirAdmin);
+router.use(verificarToken, exigirPasswordActualizada, permitirAdmin);
 
-// Solicitudes de acceso y reaperturas: administrador principal y de accesos.
+// Solicitudes de acceso, recuperaciones y reaperturas: administrador principal y de accesos.
 router.get('/solicitudes/catalogos', asyncHandler(solicitudesController.catalogos));
 router.get('/solicitudes', asyncHandler(solicitudesController.listar));
 router.get('/solicitudes/:id', asyncHandler(solicitudesController.detalle));
 router.get('/solicitudes/:id/documento', asyncHandler(solicitudesController.documento));
 router.post('/solicitudes/:id/aprobar', asyncHandler(solicitudesController.aprobar));
 router.post('/solicitudes/:id/rechazar', asyncHandler(solicitudesController.rechazar));
+
+router.get('/recuperaciones', asyncHandler(recuperacionController.listar));
+router.post('/recuperaciones/:id/aprobar', asyncHandler(recuperacionController.aprobar));
+router.post('/recuperaciones/:id/rechazar', asyncHandler(recuperacionController.rechazar));
 
 router.get('/reaperturas', asyncHandler(adminController.reaperturas));
 router.post('/reaperturas/:id/autorizar', asyncHandler(adminController.autorizarReapertura));

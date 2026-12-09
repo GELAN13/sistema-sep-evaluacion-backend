@@ -15,6 +15,10 @@ const { asyncHandler } = require('./utils/asyncHandler');
 const app = express();
 
 app.disable('x-powered-by');
+// Necesario detrás de Nginx/IIS para que los límites por IP funcionen.
+if (env.trustProxy) {
+  app.set('trust proxy', env.trustProxy);
+}
 // Sin ETag ni caché: las respuestas dependen del rol autenticado.
 app.set('etag', false);
 app.use('/api', (req, res, next) => {

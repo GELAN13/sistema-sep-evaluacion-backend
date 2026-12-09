@@ -120,6 +120,9 @@ Este comando:
 3. Carga catálogos, los 7 rubros con 35 reactivos, periodos, aviso de privacidad, usuarios y datos de demostración.
 
 > **Importante:** `db:setup` reinicia el esquema. Úsalo en la instalación inicial o cuando quieras volver a los datos de demostración. Para conservar información real usa respaldos `mysqldump`.
+>
+> **En producción nunca ejecute `db:setup`.** Para actualizar una base existente use
+> `npm run db:migrate:recuperacion` y siga [docs/GUIA-PRODUCCION.md](docs/GUIA-PRODUCCION.md).
 
 Verifica la carga:
 
@@ -232,7 +235,13 @@ El sistema envía correos en estos momentos:
 - Al aprobar: correo con correo de acceso y contraseña temporal.
 - Al rechazar: motivo del rechazo.
 - Al restablecer contraseña: nueva contraseña temporal.
+- Al solicitar una recuperación: confirmación con folio al usuario y aviso a los administradores.
+- Al aprobar una recuperación: contraseña temporal para el usuario.
+- Al rechazar una recuperación: motivo del rechazo.
 - Al autorizar una reapertura: aviso al responsable institucional.
+
+El flujo de recuperación se documenta en [docs/GUIA-PRODUCCION.md](docs/GUIA-PRODUCCION.md) y en
+el [README.md](README.md).
 
 El comportamiento depende de `MAIL_MODE` en `backend/.env`.
 

@@ -77,7 +77,30 @@ const permitirRoles = (...rolesPermitidos) => (req, res, next) => {
   return next();
 };
 
+/**
+ * Bloquea el uso del sistema mientras la cuenta conserve una contraseña
+ * temporal. El cambio se realiza con PATCH /api/auth/password.
+ */
+const exigirPasswordActualizada = (req, res, next) => {
+  if (req.usuario?.debe_cambiar_password) {
+    return next(
+      new AppError(
+        403,
+        'Debe cambiar la contraseña temporal antes de continuar.',
+        'CAMBIO_PASSWORD_REQUERIDO'
+      )
+    );
+  }
+  return next();
+};
+
 /** Permite solo a los administradores. */
 const permitirAdmin = permitirRoles(...ROLES_ADMIN);
 
-module.exports = { verificarToken, permitirRoles, permitirAdmin, USUARIO_POR_ID };
+module.exports = {
+  verificarToken,
+  exigirPasswordActualizada,
+  permitirRoles,
+  permitirAdmin,
+  USUARIO_POR_ID
+};

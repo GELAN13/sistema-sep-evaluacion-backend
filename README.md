@@ -80,8 +80,30 @@ Valida JWT, roles, inyección, carga de documentos y previsualización:
 npm.cmd run test:seguridad
 ```
 
+## Recuperación de contraseña
+
+Flujo con aprobación administrativa y folio de seguimiento:
+
+1. El usuario solicita la recuperación en `/recuperar-password` indicando correo y motivo.
+2. Recibe un folio `REC-<año>-<consecutivo>` y puede consultarlo en `/consulta-recuperacion`.
+3. Un administrador (`ROL_PRINCIPAL` o `ADMIN_ACCESOS`) revisa la solicitud en
+   `/sep/recuperaciones` y la aprueba o rechaza.
+4. Al aprobar, el sistema envía una contraseña temporal al correo registrado.
+5. En su primer ingreso, el usuario debe cambiarla en `/cambiar-password`; hasta entonces
+   el resto de la API permanece bloqueado.
+
+La tabla `solicitudes_recuperacion` se crea con:
+
+```powershell
+npm.cmd run db:migrate:recuperacion
+```
+
+En producción, `MAIL_MODE` debe ser `smtp`. Consulte la guía de despliegue.
+
 ## Documentación
 
 - [GUIA-ARRANQUE.md](GUIA-ARRANQUE.md): instalación, arranque, correo, MinIO, respaldos.
+- [docs/GUIA-PRODUCCION.md](docs/GUIA-PRODUCCION.md): paso a producción, variables de
+  entorno, migración, publicación del frontend, verificación y rollback.
 - [LEEME.md](LEEME.md): resumen rápido y cuentas de demostración.
 - [docs/MANUAL-USUARIO.md](docs/MANUAL-USUARIO.md): manual por rol.
