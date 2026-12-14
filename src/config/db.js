@@ -16,7 +16,10 @@ const base = {
   decimalNumbers: true,
   timezone: 'Z',
   allowPublicKeyRetrieval: true,
-  connectTimeout: 5000
+  connectTimeout: 5000,
+  // DB_SSL=true cifra la conexión con MySQL gestionado (Railway/Aiven). El
+  // certificado del proveedor no está en la imagen, por eso no se valida la CA.
+  ...(env.db.ssl ? { ssl: { rejectUnauthorized: false } } : {})
 };
 
 let pool;

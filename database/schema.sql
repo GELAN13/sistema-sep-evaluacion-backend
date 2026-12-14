@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS rubros;
 DROP TABLE IF EXISTS avisos_privacidad;
 DROP TABLE IF EXISTS periodos;
 DROP TABLE IF EXISTS solicitudes_acceso;
+DROP TABLE IF EXISTS solicitudes_recuperacion;
 DROP TABLE IF EXISTS usuarios;
 DROP TABLE IF EXISTS instituciones;
 DROP TABLE IF EXISTS subsistemas;
