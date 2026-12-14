@@ -27,7 +27,9 @@ describe('BitacoraService - pruebas de caja blanca', () => {
       'USUARIO_CREADO',
       'usuarios',
       5,
-      '{"email":"u@sev.gob.mx"}'
+      '{"email":"u@sev.gob.mx"}',
+      null,
+      null
     ]);
   });
 
@@ -40,7 +42,7 @@ describe('BitacoraService - pruebas de caja blanca', () => {
   test('TC-BIT-03 registrar convierte detalle nulo a null', async () => {
     db.query.mockResolvedValueOnce({ affectedRows: 1 });
     await bitacora.registrar({ accion: 'LOGIN', entidad: 'usuarios' });
-    expect(db.query.mock.calls[0][1]).toEqual([null, 'LOGIN', 'usuarios', null, null]);
+    expect(db.query.mock.calls[0][1]).toEqual([null, 'LOGIN', 'usuarios', null, null, null, null]);
   });
 
   test('TC-BIT-04 registrar no interrumpe la operacion si falla la base', async () => {

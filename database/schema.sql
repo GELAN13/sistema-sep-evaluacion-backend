@@ -350,6 +350,8 @@ CREATE TABLE bitacora (
   entidad VARCHAR(60) NOT NULL,
   entidad_id INT NULL,
   detalle TEXT NULL,
+  ip_origen VARCHAR(45) NULL,
+  user_agent VARCHAR(255) NULL,
   creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_bitacora_fecha (creado_en),

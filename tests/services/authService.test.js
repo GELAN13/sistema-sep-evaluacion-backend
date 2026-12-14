@@ -123,9 +123,9 @@ describe('AuthService - pruebas de caja blanca', () => {
     });
 
     expect(resultado.mensaje).toContain('actualizada');
-    expect(db.query).toHaveBeenLastCalledWith(expect.stringContaining('UPDATE usuarios'), [
-      1,
-      expect.any(String)
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE usuarios'), [
+      expect.any(String),
+      1
     ]);
   });
 

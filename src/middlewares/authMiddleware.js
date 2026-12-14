@@ -34,7 +34,7 @@ const verificarToken = asyncHandler(async (req, res, next) => {
 
   let payload;
   try {
-    payload = jwt.verify(token, env.jwt.secret, { issuer: 'sistema-sep-evaluacion' });
+    payload = jwt.verify(token, env.jwt.secret, { issuer: env.jwt.issuer });
   } catch (error) {
     const expirado = error.name === 'TokenExpiredError';
     throw new AppError(

@@ -9,16 +9,18 @@ const minio = require('./config/minio');
 const routes = require('./routes');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { apiLimiter } = require('./middlewares/rateLimiters');
+const { ejecutarConContexto } = require('./middlewares/requestContext');
 const { AppError } = require('./utils/AppError');
 const { asyncHandler } = require('./utils/asyncHandler');
 
 const app = express();
 
 app.disable('x-powered-by');
-// Necesario detrás de Nginx/IIS para que los límites por IP funcionen.
-if (env.trustProxy) {
-  app.set('trust proxy', env.trustProxy);
-}
+// Detrás de Caddy/Nginx/Railway/Traefik se debe confiar en el proxy para que
+// req.ip y express-rate-limit vean la IP real del usuario y no la del proxy.
+app.set('trust proxy', env.trustProxy);
+// La auditoría toma IP y user-agent de este contexto en todas las peticiones.
+app.use(ejecutarConContexto);
 // Sin ETag ni caché: las respuestas dependen del rol autenticado.
 app.set('etag', false);
 app.use('/api', (req, res, next) => {

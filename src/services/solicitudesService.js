@@ -1,11 +1,13 @@
 const bcrypt = require('bcryptjs');
 
 const db = require('../config/db');
+const env = require('../config/env');
 const queries = require('../queries/solicitudesQueries');
 const catalogosQueries = require('../queries/catalogosQueries');
 const mail = require('./mailService');
 const bitacora = require('./bitacoraService');
 const documentos = require('./documentosService');
+const { contextoActual } = require('../middlewares/requestContext');
 const { AppError } = require('../utils/AppError');
 const {
   exigirTexto,
@@ -264,7 +266,10 @@ class SolicitudesService {
   async aprobar(id, adminId) {
     const solicitudId = exigirEntero(id, 'solicitud', { min: 1 });
     const passwordTemporal = generarPasswordTemporal(12);
-    const hash = await bcrypt.hash(passwordTemporal, 10);
+    const hash = await bcrypt.hash(passwordTemporal, env.bcryptRounds);
+    const { ip, userAgent } = contextoActual();
+    const ipOrigen = ip ? String(ip).slice(0, 45) : null;
+    const agente = userAgent ? String(userAgent).slice(0, 255) : null;
 
     const resultado = await db.transaccion(async (cliente) => {
       const { rows } = await cliente.query(queries.POR_ID_BLOQUEO, [solicitudId]);
@@ -325,9 +330,15 @@ class SolicitudesService {
       );
 
       await cliente.query(
-        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES (?,'SOLICITUD_APROBADA','solicitudes_acceso',?,?)`,
-        [adminId, solicitudId, JSON.stringify({ folio: solicitud.folio, usuario_id: usuario.id })]
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip_origen, user_agent)
+         VALUES (?,'SOLICITUD_APROBADA','solicitudes_acceso',?,?,?,?)`,
+        [
+          adminId,
+          solicitudId,
+          JSON.stringify({ folio: solicitud.folio, usuario_id: usuario.id }),
+          ipOrigen,
+          agente
+        ]
       );
 
       return {
@@ -367,6 +378,9 @@ class SolicitudesService {
   async rechazar(id, motivo, adminId) {
     const solicitudId = exigirEntero(id, 'solicitud', { min: 1 });
     const texto = exigirTexto(motivo, 'motivo de rechazo', { min: 10, max: 500 });
+    const { ip, userAgent } = contextoActual();
+    const ipOrigen = ip ? String(ip).slice(0, 45) : null;
+    const agente = userAgent ? String(userAgent).slice(0, 255) : null;
 
     const resultado = await db.transaccion(async (cliente) => {
       const { rows } = await cliente.query(queries.POR_ID_BLOQUEO, [solicitudId]);
@@ -387,9 +401,15 @@ class SolicitudesService {
       );
 
       await cliente.query(
-        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES (?,'SOLICITUD_RECHAZADA','solicitudes_acceso',?,?)`,
-        [adminId, solicitudId, JSON.stringify({ folio: solicitud.folio, motivo: texto })]
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip_origen, user_agent)
+         VALUES (?,'SOLICITUD_RECHAZADA','solicitudes_acceso',?,?,?,?)`,
+        [
+          adminId,
+          solicitudId,
+          JSON.stringify({ folio: solicitud.folio, motivo: texto }),
+          ipOrigen,
+          agente
+        ]
       );
 
       return {

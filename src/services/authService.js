@@ -1,14 +1,18 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const db = require('../config/db');
 const env = require('../config/env');
 const authQueries = require('../queries/authQueries');
+const bitacora = require('./bitacoraService');
 const { AppError } = require('../utils/AppError');
 const { normalizarEmail, validarEmail, validarPassword, exigirTexto } = require('../utils/validators');
 
-// Mismo costo de hash cuando el correo no existe (evita ataques de tiempo).
-const HASH_FICTICIO = '$2b$10$WBfHZZrinl5fMbZtdYv1WuLNe5UaBAv/LbHTW0M0VIDlXm0kuoO4u';
+// Hash de un valor aleatorio con el mismo costo real de la aplicación: cuando el
+// correo no existe se compara igual y el tiempo de respuesta no delata qué
+// cuentas están registradas. No contiene ninguna contraseña utilizable.
+const HASH_FICTICIO = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), env.bcryptRounds);
 
 const usuarioPublico = (fila) => ({
   id: fila.id,
@@ -38,7 +42,7 @@ const usuarioPublico = (fila) => ({
 /** Autenticación, perfil y cambio de contraseña. */
 class AuthService {
   /** Valida las credenciales y devuelve el usuario con su token JWT. */
-  async login({ email, password }) {
+  async login({ email, password }, contexto = {}) {
     if (!email || !password) {
       throw new AppError(400, 'Correo y contraseña son obligatorios.', 'DATOS_INCOMPLETOS');
     }
@@ -54,9 +58,27 @@ class AuthService {
     const passwordValido = await bcrypt.compare(String(password), hash);
 
     if (!usuario || !passwordValido) {
+      await bitacora.registrar({
+        usuarioId: usuario?.id ?? null,
+        accion: 'LOGIN_FALLIDO',
+        entidad: 'auth',
+        entidadId: usuario?.id ?? null,
+        detalle: { email: emailNormalizado },
+        ip: contexto.ip,
+        userAgent: contexto.userAgent
+      });
       throw new AppError(401, 'Correo o contraseña incorrectos.', 'CREDENCIALES_INVALIDAS');
     }
     if (!usuario.activo) {
+      await bitacora.registrar({
+        usuarioId: usuario.id,
+        accion: 'LOGIN_RECHAZADO',
+        entidad: 'auth',
+        entidadId: usuario.id,
+        detalle: { motivo: 'CUENTA_INACTIVA' },
+        ip: contexto.ip,
+        userAgent: contexto.userAgent
+      });
       throw new AppError(
         403,
         'La cuenta está desactivada. Contacte al administrador de la SEV.',
@@ -69,8 +91,18 @@ class AuthService {
     const token = jwt.sign(
       { sub: String(usuario.id), rol: usuario.rol },
       env.jwt.secret,
-      { expiresIn: env.jwt.expiresIn, issuer: 'sistema-sep-evaluacion' }
+      { expiresIn: env.jwt.expiresIn, issuer: env.jwt.issuer }
     );
+
+    await bitacora.registrar({
+      usuarioId: usuario.id,
+      accion: 'LOGIN_EXITOSO',
+      entidad: 'auth',
+      entidadId: usuario.id,
+      detalle: { rol: usuario.rol },
+      ip: contexto.ip,
+      userAgent: contexto.userAgent
+    });
 
     return {
       token,
@@ -90,7 +122,7 @@ class AuthService {
   }
 
   /** Cambia la contraseña verificando la actual. */
-  async cambiarPassword(usuarioId, { password_actual, password_nueva }) {
+  async cambiarPassword(usuarioId, { password_actual, password_nueva }, contexto = {}) {
     const actual = validarPassword(password_actual, 'contraseña actual');
     const nueva = validarPassword(password_nueva, 'contraseña nueva');
 
@@ -108,8 +140,18 @@ class AuthService {
       throw new AppError(400, 'La contraseña actual no es correcta.', 'PASSWORD_INCORRECTA');
     }
 
-    const hash = await bcrypt.hash(nueva, 10);
-    await db.query(authQueries.ACTUALIZAR_PASSWORD, [usuarioId, hash]);
+    const hash = await bcrypt.hash(nueva, env.bcryptRounds);
+    await db.query(authQueries.ACTUALIZAR_PASSWORD, [hash, usuarioId]);
+
+    await bitacora.registrar({
+      usuarioId,
+      accion: 'PASSWORD_CAMBIADO',
+      entidad: 'usuarios',
+      entidadId: usuarioId,
+      detalle: { origen: 'autoservicio' },
+      ip: contexto.ip,
+      userAgent: contexto.userAgent
+    });
 
     return {
       mensaje: 'Contraseña actualizada correctamente.',

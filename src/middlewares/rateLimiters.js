@@ -1,4 +1,5 @@
 const rateLimit = require('express-rate-limit');
+const env = require('../config/env');
 
 const mensajeLimite = (texto) => ({
   mensaje: texto,
@@ -8,7 +9,7 @@ const mensajeLimite = (texto) => ({
 /** Límite general de peticiones a la API. */
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 900,
+  limit: env.apiRateLimit,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: mensajeLimite('Demasiadas solicitudes. Intente nuevamente en unos minutos.')
@@ -17,7 +18,7 @@ const apiLimiter = rateLimit({
 /** Limita los intentos fallidos de inicio de sesión. */
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 30,
+  limit: env.loginRateLimit,
   skipSuccessfulRequests: true,
   standardHeaders: 'draft-7',
   legacyHeaders: false,

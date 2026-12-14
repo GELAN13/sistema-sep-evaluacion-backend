@@ -35,12 +35,13 @@ module.exports = {
   `,
 
   INSERTAR_BITACORA: `
-    INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-    VALUES (?,?,?,?,?)
+    INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip_origen, user_agent)
+    VALUES (?,?,?,?,?,?,?)
   `,
 
   LISTAR_BITACORA: `
-    SELECT b.id, b.accion, b.entidad, b.entidad_id, b.detalle, b.creado_en,
+    SELECT b.id, b.accion, b.entidad, b.entidad_id, b.detalle, b.ip_origen,
+           b.user_agent, b.creado_en,
            u.nombre_completo AS usuario_nombre
     FROM bitacora b
     LEFT JOIN usuarios u ON u.id = b.usuario_id

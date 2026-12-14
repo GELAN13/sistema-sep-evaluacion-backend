@@ -1,109 +1,93 @@
 # Sistema de Evaluación Institucional · Backend (SEV Veracruz)
 
-API REST del Sistema de Evaluación Diagnóstica para Instituciones de Educación Superior de
-la Secretaría de Educación de Veracruz. Construida con **Node.js, Express y MySQL**,
-con documentos de validación almacenados en **MinIO**.
+API REST del Sistema de Evaluación Diagnóstica para Instituciones de Educación Superior de la
+Secretaría de Educación de Veracruz. Construida con **Node.js, Express, MySQL** y documentos de
+validación en **MinIO**.
 
-## Requisitos
+> Para instalar en producción (servidor de la SEV, Railway o Vercel) siga
+> **[../sistema-sep-produccion/README-DESPLIEGUE.md](../sistema-sep-produccion/README-DESPLIEGUE.md)**.
+> Esta guía es solo para desarrollo local.
+
+---
+
+## Desarrollo local
+
+### Requisitos
 
 - Node.js 20 o superior
-- MySQL 8 o superior instalado localmente, o Docker Desktop con el contenedor `sep-equipo` (puerto host `32768`)
-- MinIO (contenedor `minio-server` o binario local)
+- MySQL 8 (local en `3306` o contenedor Docker publicado en `32768`)
+- MinIO (contenedor o binario local en `9000`)
 - npm
 
-## Puesta en marcha
-
-La guía completa está en **[GUIA-ARRANQUE.md](GUIA-ARRANQUE.md)**. Resumen:
+### Arranque
 
 ```powershell
-cd C:\Users\serviciosg3\sistema-sep-evaluacion-backend
 npm.cmd install
-npm.cmd run db:setup      # crea la base y carga datos de demostración
-npm.cmd run minio:setup   # crea el bucket privado de documentos
+copy .env.example .env      # ajuste credenciales locales
+npm.cmd run db:setup        # estructura + catálogos + datos de demostración
+npm.cmd run minio:setup     # crea el bucket privado
 npm.cmd run dev
 ```
 
-En otra terminal, desde el frontend:
+La API queda en <http://localhost:4000> y la salud en <http://localhost:4000/api/health>.
+
+`db:setup` es **solo para desarrollo**: carga usuarios y cuestionarios de demostración con la
+contraseña `123456`. Nunca lo ejecute sobre una base de producción.
+
+### Pruebas
 
 ```powershell
-cd C:\Users\serviciosg3\sistema-sep-evaluacion-frontend
-npm.cmd install
-npm.cmd run dev
+npm.cmd test                 # 243 pruebas unitarias
+npm.cmd run test:coverage
+npm.cmd run test:seguridad   # requiere la API y la base de demostración activas
 ```
 
-O simplemente ejecuta `iniciar-sistema.bat` (después de la instalación inicial con
-`instalar-sistema.bat`).
+---
 
-## Servicios
+## Producción
 
-| Servicio | URL |
-|---|---|
-| API | <http://localhost:4000> |
-| Salud | <http://localhost:4000/api/health> |
-| Frontend | <http://localhost:5173> |
-| MinIO Consola | <http://127.0.0.1:9001> |
+```bash
+npm run db:prod
+```
 
-## Arquitectura
+Crea la base con `database/01-schema.sql`, carga `database/02-catalogos.sql` y registra el primer
+administrador con `ADMIN_EMAIL` / `ADMIN_PASSWORD`. No carga datos de demostración y se detiene si
+la base ya tiene usuarios (protección contra pérdida de datos; `FORCE_DB_INIT=true` solo en pruebas).
 
-```text
+Variables, Docker, HTTPS, respaldos y listas de entrega: consulte
+`../sistema-sep-produccion/README-DESPLIEGUE.md`.
+
+### Estructura
+
+```
 src/
-├── config/       Entorno, MySQL, MinIO, constantes
-├── routes/       Definición de endpoints y permisos
-├── controllers/  Entrada/salida HTTP
-├── services/     Reglas de negocio, correo, documentos, reportes
-├── queries/      SQL parametrizado
-├── middlewares/  Autenticación, errores, límites, carga de archivos
-└── utils/        Validaciones, códigos y utilidades
+├── app.js              Express, CORS, Helmet, rate limit, /api/health
+├── server.js           Arranque y cierre ordenado
+├── config/             env, MySQL, MinIO, constantes
+├── middlewares/        auth, uploads, errores, rate limiters
+├── routes/             auth, catálogos, solicitudes, evaluación, admin, tablero
+├── controllers/        Validación de entrada y respuesta HTTP
+├── services/           Reglas de negocio y auditoría
+├── queries/            SQL parametrizado
+└── utils/              Validadores, códigos, errores
+database/
+├── 01-schema.sql       Estructura para instalación nueva
+├── 02-catalogos.sql    Catálogos, instrumento y aviso de privacidad
+├── schema.sql          Esquema base usado por db:setup (desarrollo)
+└── migrations/         Cambios para bases existentes
 ```
 
-## Roles
+### Variables principales
 
-- `ROL_PRINCIPAL`: administración general, periodos, instrumento, usuarios y bitácora.
-- `ADMIN_ACCESOS`: aprobación/rechazo de solicitudes y reaperturas.
-- `CONSULTA`: consulta de indicadores y exportación XLSX.
-- `SUBSISTEMA`: tablero de su universidad o subsistema.
-- `INSTITUCION`: panel de autoridad educativa, cuestionario y resultados.
+| Variable | Uso |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL |
+| `JWT_SECRET` | Firma de sesiones (32+ caracteres; 64+ recomendado) |
+| `CORS_ORIGIN`, `APP_URL` | Dominio del frontend y URL pública |
+| `MINIO_ENDPOINT`, `MINIO_PORT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | Documentos |
+| `MAIL_MODE`, `SMTP_*` | Correo (`smtp` en producción) |
+| `TRUST_PROXY` | `1` detrás de Caddy/Nginx/Railway |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Solo para `npm run db:prod` |
 
-## Prueba de integración
-
-Con MySQL (Docker o local), MinIO y el backend activos:
-
-```powershell
-node scripts\prueba-integracion.js
-```
-
-## Pruebas de seguridad
-
-Valida JWT, roles, inyección, carga de documentos y previsualización:
-
-```powershell
-npm.cmd run test:seguridad
-```
-
-## Recuperación de contraseña
-
-Flujo con aprobación administrativa y folio de seguimiento:
-
-1. El usuario solicita la recuperación en `/recuperar-password` indicando correo y motivo.
-2. Recibe un folio `REC-<año>-<consecutivo>` y puede consultarlo en `/consulta-recuperacion`.
-3. Un administrador (`ROL_PRINCIPAL` o `ADMIN_ACCESOS`) revisa la solicitud en
-   `/sep/recuperaciones` y la aprueba o rechaza.
-4. Al aprobar, el sistema envía una contraseña temporal al correo registrado.
-5. En su primer ingreso, el usuario debe cambiarla en `/cambiar-password`; hasta entonces
-   el resto de la API permanece bloqueado.
-
-La tabla `solicitudes_recuperacion` se crea con:
-
-```powershell
-npm.cmd run db:migrate:recuperacion
-```
-
-En producción, `MAIL_MODE` debe ser `smtp`. Consulte la guía de despliegue.
-
-## Documentación
-
-- [GUIA-ARRANQUE.md](GUIA-ARRANQUE.md): instalación, arranque, correo, MinIO, respaldos.
-- [docs/GUIA-PRODUCCION.md](docs/GUIA-PRODUCCION.md): paso a producción, variables de
-  entorno, migración, publicación del frontend, verificación y rollback.
-- [LEEME.md](LEEME.md): resumen rápido y cuentas de demostración.
-- [docs/MANUAL-USUARIO.md](docs/MANUAL-USUARIO.md): manual por rol.
+En producción la API se niega a arrancar si detecta secretos de ejemplo, CORS con `localhost`,
+`APP_URL` sin HTTPS o credenciales MinIO por defecto.

@@ -20,7 +20,7 @@ Este manual describe el uso del sistema por rol. Para instalar y arrancar los se
 9. [Escala e interpretación](#9-escala-e-interpretación)
 10. [Seguridad y sesión](#10-seguridad-y-sesión)
 11. [Preguntas frecuentes](#11-preguntas-frecuentes)
-12. [Cuentas de demostración](#12-cuentas-de-demostración)
+12. [Cuentas y roles](#12-cuentas-y-roles)
 
 ---
 
@@ -81,8 +81,8 @@ El administrador de accesos revisa la solicitud y el documento. Al aprobar:
 - Se genera una contraseña temporal.
 - Se envía un correo con las credenciales.
 
-En modo de demostración (`MAIL_MODE=console`) el correo aparece en la consola del backend y
-queda registrado en la tabla `correos`.
+En modo `console` (`MAIL_MODE=console`) el correo aparece en la consola del backend y queda
+registrado en la tabla `correos`; en producción se usa `smtp`.
 
 ---
 
@@ -268,30 +268,24 @@ clasificar el resultado institucional y alimentar los tableros.
 | No puedo cerrar | Faltan reactivos por responder o no has aceptado el aviso de privacidad |
 | El cuestionario está cerrado | Solicita una reapertura con motivo justificado |
 | No se ve el documento | Verifica que MinIO esté activo y que tengas rol administrativo |
-| No llega el correo | En demostración el correo se imprime en la consola del backend; revisa la tabla `correos` |
-| La página no carga datos | Confirma que el backend esté activo en <http://localhost:4000/api/health> |
+| No llega el correo | Revise con el administrador el estado en la tabla `correos` y la configuración SMTP |
+| La página no carga datos | Confirme que el servicio esté activo en `/api/health` |
 
 ---
 
-## 12. Cuentas de demostración
+## 12. Cuentas y roles
 
-Contraseña: `123456`
+Las cuentas se crean de forma nominal; no existen cuentas genéricas ni contraseñas compartidas.
 
-| Rol | Correo |
+| Rol | Alcance |
 |---|---|
-| Administrador principal | `admin@sev.gob.mx` |
-| Administrador de accesos | `accesos@sev.gob.mx` |
-| Consulta gerencial | `consulta@sev.gob.mx` |
-| Universidad / subsistema | `rectoria@uv.mx` |
-| Institución / facultad | `fca@uv.mx` |
+| Administrador principal | Configura periodos, instrumento y usuarios; consulta toda la información y la bitácora |
+| Administrador de accesos | Revisa solicitudes de registro y administra cuentas |
+| Consulta gerencial | Consulta tableros y reportes sin modificar información |
+| Universidad / subsistema | Consulta los indicadores de las instituciones de su subsistema |
+| Institución / facultad | Responde el cuestionario y consulta sus propios resultados |
 
-Datos precargados:
-
-- 7 universidades/subsistemas y 12 instituciones.
-- 7 rubros y 35 reactivos.
-- Cuestionarios cerrados de demostración para tablero e histórico.
-- La Facultad de Contaduría y Administración queda sin cuestionario en el periodo vigente para
-  demostrar el flujo completo.
-- Solicitudes de acceso de ejemplo con documentos almacenados en MinIO.
-
-> Cambia la contraseña `123456` antes de usar el sistema con información real.
+El primer administrador se crea durante la instalación con las variables `ADMIN_EMAIL` y
+`ADMIN_PASSWORD`, y el sistema solicita cambiar la contraseña en el primer acceso. Las cuentas
+de las instituciones se generan al aprobar su solicitud de registro y reciben una contraseña
+temporal por correo.

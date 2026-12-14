@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const queries = require('../queries/periodosQueries');
 const bitacora = require('./bitacoraService');
+const { contextoAuditoria } = require('../middlewares/requestContext');
 const { AppError } = require('../utils/AppError');
 const { exigirEntero, exigirTexto, parsearBooleano } = require('../utils/validators');
 
@@ -51,14 +52,17 @@ class PeriodosService {
       }
       await cliente.query(queries.CAMBIAR_ESTADO, [estado, estado, estado, periodoId]);
       const { rows: actualizado } = await cliente.query(queries.POR_ID, [periodoId]);
+      const auditoria = contextoAuditoria();
       await cliente.query(
-        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES (?,?,'periodos',?,?)`,
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip_origen, user_agent)
+         VALUES (?,?,'periodos',?,?,?,?)`,
         [
           adminId,
           estado === 'ABIERTO' ? 'PERIODO_ABIERTO' : 'PERIODO_ESTADO',
           periodoId,
-          JSON.stringify({ estado, nombre: rows[0].nombre })
+          JSON.stringify({ estado, nombre: rows[0].nombre }),
+          auditoria.ip,
+          auditoria.userAgent
         ]
       );
       return actualizado[0];
@@ -94,10 +98,11 @@ class PeriodosService {
         version,
         adminId
       ]);
+      const auditoria = contextoAuditoria();
       await cliente.query(
-        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES (?,'AVISO_PUBLICADO','avisos_privacidad',?,?)`,
-        [adminId, insertado.insertId, JSON.stringify({ version, titulo })]
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip_origen, user_agent)
+         VALUES (?,'AVISO_PUBLICADO','avisos_privacidad',?,?,?,?)`,
+        [adminId, insertado.insertId, JSON.stringify({ version, titulo }), auditoria.ip, auditoria.userAgent]
       );
       const { rows } = await cliente.query(
         `SELECT id, titulo, contenido, version, actualizado_en
@@ -159,10 +164,11 @@ class PeriodosService {
         '1.0',
         true
       ]);
+      const auditoria = contextoAuditoria();
       await cliente.query(
-        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES (?,'PREGUNTA_CREADA','preguntas',?,?)`,
-        [adminId, insertada.insertId, JSON.stringify({ rubro_id: id, numero })]
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip_origen, user_agent)
+         VALUES (?,'PREGUNTA_CREADA','preguntas',?,?,?,?)`,
+        [adminId, insertada.insertId, JSON.stringify({ rubro_id: id, numero }), auditoria.ip, auditoria.userAgent]
       );
       const { rows: creada } = await cliente.query(
         'SELECT * FROM preguntas WHERE id = ?',

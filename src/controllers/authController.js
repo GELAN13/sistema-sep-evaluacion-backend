@@ -1,8 +1,13 @@
 const authService = require('../services/authService');
 
+const contextoPeticion = (req) => ({
+  ip: req.ip,
+  userAgent: req.get('user-agent')
+});
+
 /** Inicia sesión y devuelve el token JWT. */
 exports.login = async (req, res) => {
-  const resultado = await authService.login(req.body || {});
+  const resultado = await authService.login(req.body || {}, contextoPeticion(req));
   res.json(resultado);
 };
 
@@ -14,6 +19,10 @@ exports.perfil = async (req, res) => {
 
 /** Cambia la contraseña del usuario autenticado. */
 exports.cambiarPassword = async (req, res) => {
-  const resultado = await authService.cambiarPassword(req.usuario.id, req.body || {});
+  const resultado = await authService.cambiarPassword(
+    req.usuario.id,
+    req.body || {},
+    contextoPeticion(req)
+  );
   res.json(resultado);
 };

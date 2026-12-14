@@ -1,8 +1,12 @@
 const mysql = require('mysql2/promise');
 const env = require('./env');
 
-// Docker publica MySQL en 32768 y una instalación local escucha en 3306.
-const PUERTOS = [...new Set([env.db.port, 3306, 32768])];
+// En desarrollo/pruebas se tolera MySQL en 3306 o en el puerto 32768 que publica
+// el contenedor local. En producción solo se usa DB_PORT: si no responde, el
+// despliegue debe fallar en vez de conectarse silenciosamente a otra base.
+const PUERTOS = env.esProduccion
+  ? [env.db.port]
+  : [...new Set([env.db.port, 3306, 32768])];
 
 const base = {
   host: env.db.host,

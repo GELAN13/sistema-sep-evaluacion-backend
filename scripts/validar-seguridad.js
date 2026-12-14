@@ -2,6 +2,13 @@ const jwt = require('jsonwebtoken');
 
 const env = require('../src/config/env');
 
+if (env.esProduccion) {
+  console.error(
+    'Esta validación usa datos y cuentas de demostración; no debe ejecutarse contra una base de producción.'
+  );
+  process.exit(1);
+}
+
 const BASE = `http://localhost:${env.port}/api`;
 let ok = 0;
 let fallos = 0;
@@ -69,7 +76,7 @@ const main = async () => {
   const tokenAdmin = login.datos.token;
 
   const payload = jwt.decode(tokenAdmin);
-  check('token con issuer correcto', payload.iss === 'sistema-sep-evaluacion', payload.iss);
+  check('token con issuer correcto', payload.iss === env.jwt.issuer, payload.iss);
   check('token sin datos sensibles', !('password_hash' in payload) && !('password' in payload));
 
   const malaClave = await pedir('/auth/login', {

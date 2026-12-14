@@ -1,12 +1,14 @@
 const bcrypt = require('bcryptjs');
 
 const db = require('../config/db');
+const env = require('../config/env');
 const adminQueries = require('../queries/adminQueries');
 const periodosQueries = require('../queries/periodosQueries');
 const evaluacionQueries = require('../queries/evaluacionQueries');
 const authQueries = require('../queries/authQueries');
 const mail = require('./mailService');
 const bitacora = require('./bitacoraService');
+const { contextoAuditoria } = require('../middlewares/requestContext');
 const { AppError } = require('../utils/AppError');
 const { ROLES, ROLES_VALIDOS } = require('../config/constants');
 const {
@@ -117,7 +119,7 @@ class AdminService {
     }
 
     const passwordTemporal = generarPasswordTemporal(12);
-    const hash = await bcrypt.hash(passwordTemporal, 10);
+    const hash = await bcrypt.hash(passwordTemporal, env.bcryptRounds);
 
     const insertado = await db.query(adminQueries.INSERTAR_USUARIO, [
       nombre,
@@ -211,7 +213,7 @@ class AdminService {
     }
 
     const passwordTemporal = generarPasswordTemporal(12);
-    const hash = await bcrypt.hash(passwordTemporal, 10);
+    const hash = await bcrypt.hash(passwordTemporal, env.bcryptRounds);
     await db.query(adminQueries.ACTUALIZAR_PASSWORD, [hash, usuarioId]);
 
     const correo = await mail.correoRestablecimiento({
@@ -280,10 +282,11 @@ class AdminService {
         [id]
       );
 
+      const auditoria = contextoAuditoria();
       await cliente.query(
-        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle)
-         VALUES (?,'REAPERTURA_AUTORIZADA','cuestionarios',?,?)`,
-        [adminId, id, JSON.stringify({ periodo: info[0]?.periodo_nombre })]
+        `INSERT INTO bitacora (usuario_id, accion, entidad, entidad_id, detalle, ip_origen, user_agent)
+         VALUES (?,'REAPERTURA_AUTORIZADA','cuestionarios',?,?,?,?)`,
+        [adminId, id, JSON.stringify({ periodo: info[0]?.periodo_nombre }), auditoria.ip, auditoria.userAgent]
       );
 
       return info[0];

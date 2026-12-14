@@ -59,9 +59,12 @@ const eliminar = async (clave) => {
   }
 };
 
-/** Abre un documento desde MinIO o desde el respaldo local. */
+/** Abre un documento desde MinIO (en desarrollo admite el respaldo local). */
 const abrir = async ({ clave, nombre, mime }) => {
-  const rutaLocal = clave ? path.join(env.uploadDir, path.basename(clave)) : null;
+  // En producción MinIO es la única fuente de verdad: un directorio local
+  // efímero no debe enmascarar una caída del almacenamiento.
+  const rutaLocal =
+    !env.esProduccion && clave ? path.join(env.uploadDir, path.basename(clave)) : null;
 
   try {
     await minio.asegurarBucket();
