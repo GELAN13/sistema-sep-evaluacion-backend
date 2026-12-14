@@ -58,7 +58,8 @@ const conectar = async () => {
     password: env.db.password,
     charset: 'utf8mb4',
     allowPublicKeyRetrieval: true,
-    connectTimeout: env.db.connectTimeout
+    connectTimeout: env.db.connectTimeout,
+    ...(env.db.ssl ? { ssl: { rejectUnauthorized: false } } : {})
   };
 
   try {
