@@ -26,6 +26,21 @@ const filasObtener = () => [
   { rows: [{ rubro_id: 1, rubro_numero: 1, rubro_nombre: 'Gobernanza', pregunta_id: 10, pregunta_numero: 1, texto: 'P1', promedio: 4, total_respuestas: 4, nivel_1: 0, nivel_2: 0, nivel_3: 1, nivel_4: 1, nivel_5: 2 }] },
   { rows: [{ institucion_id: 5, institucion_nombre: 'ITX', subsistema_nombre: 'TECNM', total_respuestas: 4, promedio_general: 4, avance: 100 }] },
   { rows: [{ institucion_id: 5, institucion_nombre: 'ITX', subsistema_nombre: 'TECNM', rubro_id: 1, promedio: 4 }] },
+  {
+    rows: [
+      { pregunta_id: 47, numero: 47, texto: 'Participación previa', tipo_respuesta: 'opcion', valor_texto: 'Sí', total: 3 }
+    ]
+  },
+  {
+    rows: [
+      { region: 'Centro', pregunta_id: 47, numero: 47, texto: 'Participación previa', tipo_respuesta: 'opcion', valor_texto: 'Sí', total: 2 }
+    ]
+  },
+  {
+    rows: [
+      { institucion_id: 5, institucion_nombre: 'ITX', region: 'Centro', pregunta_id: 47, numero: 47, texto: 'Participación previa', tipo_respuesta: 'opcion', valor_texto: 'Sí' }
+    ]
+  },
   { rows: [{ periodo_id: 1, periodo: '2025-2', promedio: 3.9, total_respuestas: 100 }] },
   { rows: [{ id: 1, nombre: '2026-1' }] }
 ];
@@ -145,11 +160,17 @@ describe('DashboardService y dashboardQueries - pruebas de caja blanca', () => {
     expect(data.comparativoEntidades[0].modulos[1]).toBe(4);
     expect(data.historico).toHaveLength(1);
     expect(data.periodos).toHaveLength(1);
+    expect(data.evaluacionExterna.global[0].respuestas[0].valor).toBe('Sí');
+    expect(data.evaluacionExterna.porRegion[0].region).toBe('Centro');
+    expect(data.evaluacionExterna.porInstitucion[0].institucion_nombre).toBe('ITX');
   });
 
   test('TC-DAS-13 obtener sin datos devuelve indicadores vacios y avance cero', async () => {
     db.query
       .mockResolvedValueOnce({ rows: [{ id: 3, nombre: '2026-1', estado: 'ABIERTO' }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })

@@ -230,9 +230,10 @@ CREATE TABLE rubros (
   contexto TEXT NULL,
   orden INT NOT NULL DEFAULT 0,
   activo TINYINT(1) NOT NULL DEFAULT 1,
+  es_complementario TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY ux_rubros_numero (numero),
-  CONSTRAINT chk_rubros_numero CHECK (numero BETWEEN 1 AND 7)
+  CONSTRAINT chk_rubros_numero CHECK (numero BETWEEN 1 AND 8)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE preguntas (
@@ -240,13 +241,21 @@ CREATE TABLE preguntas (
   rubro_id INT NOT NULL,
   numero INT NOT NULL,
   texto TEXT NOT NULL,
+  tipo_respuesta VARCHAR(20) NOT NULL DEFAULT 'escala',
+  opciones TEXT NULL,
+  obligatoria TINYINT(1) NOT NULL DEFAULT 1,
+  ayuda VARCHAR(255) NULL,
   version VARCHAR(20) NOT NULL DEFAULT '1.0',
   activo TINYINT(1) NOT NULL DEFAULT 1,
   creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY ux_preguntas_rubro_numero (rubro_id, numero),
   KEY idx_preguntas_rubro (rubro_id, numero),
+  KEY idx_preguntas_tipo (tipo_respuesta),
   CONSTRAINT chk_preguntas_numero CHECK (numero > 0),
+  CONSTRAINT chk_preguntas_tipo CHECK (
+    tipo_respuesta IN ('escala', 'opcion', 'anio', 'texto')
+  ),
   CONSTRAINT fk_preguntas_rubro
     FOREIGN KEY (rubro_id) REFERENCES rubros (id)
     ON DELETE CASCADE ON UPDATE CASCADE
@@ -309,13 +318,17 @@ CREATE TABLE respuestas (
   id INT NOT NULL AUTO_INCREMENT,
   cuestionario_id INT NOT NULL,
   pregunta_id INT NOT NULL,
-  valor INT NOT NULL,
+  valor INT NULL,
+  valor_texto TEXT NULL,
   fecha_respuesta DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY ux_respuestas_cuestionario_pregunta (cuestionario_id, pregunta_id),
   KEY idx_respuestas_pregunta (pregunta_id),
   KEY idx_respuestas_cuestionario (cuestionario_id),
-  CONSTRAINT chk_respuestas_valor CHECK (valor BETWEEN 1 AND 5),
+  CONSTRAINT chk_respuestas_valor CHECK (
+    (valor IS NOT NULL AND valor BETWEEN 1 AND 5 AND valor_texto IS NULL)
+    OR (valor IS NULL AND valor_texto IS NOT NULL)
+  ),
   CONSTRAINT fk_respuestas_cuestionario
     FOREIGN KEY (cuestionario_id) REFERENCES cuestionarios (id)
     ON DELETE CASCADE ON UPDATE CASCADE,

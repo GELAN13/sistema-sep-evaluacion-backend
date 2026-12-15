@@ -4,6 +4,7 @@
  *   2. Aplica database/02-catalogos.sql (catálogos, instrumento y aviso).
  *   3. Crea el administrador principal con las variables ADMIN_EMAIL,
  *      ADMIN_PASSWORD y, opcionalmente, ADMIN_NOMBRE y ADMIN_CARGO.
+ *   4. Instala los jobs de mantenimiento y las protecciones de integridad.
  *
  * No carga usuarios ni cuestionarios de demostración.
  *
@@ -20,6 +21,7 @@ const bcrypt = require('bcryptjs');
 
 const env = require('../src/config/env');
 const { normalizarEmail, validarEmail, validarPassword } = require('../src/utils/validators');
+const { instalar: instalarJobs } = require('./instalar-jobs-bd');
 
 const RUTA_ESQUEMA = path.resolve(__dirname, '../database/01-schema.sql');
 const RUTA_CATALOGOS = path.resolve(__dirname, '../database/02-catalogos.sql');
@@ -122,6 +124,12 @@ const main = async () => {
 
     console.log('[BD] Cargando catálogos, instrumento y aviso de privacidad...');
     await conexion.query(fs.readFileSync(RUTA_CATALOGOS, 'utf8'));
+
+    console.log('[BD] Instalando jobs de mantenimiento y protecciones...');
+    await instalarJobs(async (sql, parametros = []) => {
+      const [rows] = await conexion.query(sql, parametros);
+      return { rows };
+    });
 
     const hash = await bcrypt.hash(password, env.bcryptRounds);
     await conexion.query(

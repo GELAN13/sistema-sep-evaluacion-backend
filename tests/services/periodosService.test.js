@@ -188,7 +188,17 @@ describe('PeriodosService - pruebas de caja blanca', () => {
     );
 
     expect(resultado.pregunta.numero).toBe(4);
-    expect(query).toHaveBeenNthCalledWith(3, expect.any(String), [1, 4, 'Pregunta con longitud suficiente', '1.0', true]);
+    expect(query).toHaveBeenNthCalledWith(3, expect.any(String), [
+      1,
+      4,
+      'Pregunta con longitud suficiente',
+      'escala',
+      null,
+      1,
+      null,
+      '1.0',
+      true
+    ]);
   });
 
   test('TC-PER-16 agregarPregunta con rubro inexistente lanza RUBRO_NO_ENCONTRADO', async () => {
@@ -213,7 +223,15 @@ describe('PeriodosService - pruebas de caja blanca', () => {
     );
 
     expect(resultado.pregunta.activo).toBe(0);
-    expect(db.query).toHaveBeenNthCalledWith(2, expect.any(String), [expect.any(String), false, 10]);
+    expect(db.query).toHaveBeenNthCalledWith(2, expect.any(String), [
+      'Nuevo texto con longitud suficiente',
+      null,
+      null,
+      null,
+      null,
+      false,
+      10
+    ]);
   });
 
   test('TC-PER-18 actualizarPregunta inexistente lanza PREGUNTA_NO_ENCONTRADA', async () => {

@@ -102,11 +102,14 @@ describe('EvaluacionService - pruebas de caja blanca', () => {
       .mockResolvedValueOnce({ rows: [{ id: 1, titulo: 'Aviso' }] })
       .mockResolvedValueOnce({
         rows: [
-          { rubro_id: 1, rubro_numero: 1, rubro_nombre: 'Gobernanza', rubro_descripcion: 'd', pregunta_id: 10, pregunta_numero: 1, pregunta_texto: 'P1', version: '1.0' },
-          { rubro_id: 1, rubro_numero: 1, rubro_nombre: 'Gobernanza', rubro_descripcion: 'd', pregunta_id: 11, pregunta_numero: 2, pregunta_texto: 'P2', version: '1.0' }
+          { rubro_id: 1, rubro_numero: 1, rubro_nombre: 'Gobernanza', rubro_descripcion: 'd', pregunta_id: 10, pregunta_numero: 1, pregunta_texto: 'P1', tipo_respuesta: 'escala', obligatoria: 1, version: '1.0' },
+          { rubro_id: 1, rubro_numero: 1, rubro_nombre: 'Gobernanza', rubro_descripcion: 'd', pregunta_id: 11, pregunta_numero: 2, pregunta_texto: 'P2', tipo_respuesta: 'escala', obligatoria: 1, version: '1.0' }
         ]
       })
-      .mockResolvedValueOnce({ rows: [{ pregunta_id: 10, valor: 4 }] })
+      .mockResolvedValueOnce({ rows: [{ pregunta_id: 10, valor: 4, valor_texto: null }] })
+      .mockResolvedValueOnce({ rows: [{ total: 2 }] })
+      .mockResolvedValueOnce({ rows: [{ respondidas: 1 }] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ total: 2 }] })
       .mockResolvedValueOnce({ rows: [] });
 
@@ -114,7 +117,15 @@ describe('EvaluacionService - pruebas de caja blanca', () => {
 
     expect(data.institucion.id).toBe(5);
     expect(data.rubros[0].preguntas[0].valor).toBe(4);
-    expect(data.progreso).toEqual({ respondidas: 1, total: 2, porcentaje: 50 });
+    expect(data.rubros[0].preguntas[0].tipo_respuesta).toBe('escala');
+    expect(data.progreso).toEqual({
+      respondidas: 1,
+      total: 2,
+      porcentaje: 50,
+      obligatorias_respondidas: 1,
+      obligatorias_total: 2,
+      completo: false
+    });
     expect(data.puede_editar).toBe(true);
     expect(data.cerrado).toBe(false);
   });
@@ -129,6 +140,9 @@ describe('EvaluacionService - pruebas de caja blanca', () => {
       .mockResolvedValueOnce({ insertId: 9 })
       .mockResolvedValueOnce({ rows: [{ ...cuestionarioAbierto, estado: 'EN_CAPTURA', aviso_aceptado_en: null }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ total: 0 }] })
+      .mockResolvedValueOnce({ rows: [{ respondidas: 0 }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ total: 0 }] })
       .mockResolvedValueOnce({ rows: [] });
@@ -149,6 +163,9 @@ describe('EvaluacionService - pruebas de caja blanca', () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ total: 0 }] })
+      .mockResolvedValueOnce({ rows: [{ respondidas: 0 }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ total: 0 }] })
       .mockResolvedValueOnce({ rows: [] });
@@ -265,7 +282,10 @@ describe('EvaluacionService - pruebas de caja blanca', () => {
     db.query
       .mockResolvedValueOnce({ rows: [institucion] })
       .mockResolvedValueOnce({ rows: [periodoAbierto] })
-      .mockResolvedValueOnce({ rows: [cuestionarioAbierto] });
+      .mockResolvedValueOnce({ rows: [cuestionarioAbierto] })
+      .mockResolvedValueOnce({
+        rows: [{ id: 1, numero: 1, tipo_respuesta: 'escala', obligatoria: 1 }]
+      });
     const error = await capturarError(evaluacionService.guardarRespuestas(usuario, [{ pregunta_id: 1, valor: 6 }]));
     expect(error.codigo).toBe('VALOR_INVALIDO');
   });
@@ -290,7 +310,14 @@ describe('EvaluacionService - pruebas de caja blanca', () => {
       .mockResolvedValueOnce({ rows: [institucion] })
       .mockResolvedValueOnce({ rows: [periodoAbierto] })
       .mockResolvedValueOnce({ rows: [cuestionarioAbierto] })
-      .mockResolvedValueOnce({ rows: [{ id: 1 }, { id: 2 }] })
+      .mockResolvedValueOnce({
+        rows: [
+          { id: 1, numero: 1, tipo_respuesta: 'escala', obligatoria: 1 },
+          { id: 2, numero: 2, tipo_respuesta: 'escala', obligatoria: 1 }
+        ]
+      })
+      .mockResolvedValueOnce({ rows: [{ respondidas: 2 }] })
+      .mockResolvedValueOnce({ rows: [{ total: 4 }] })
       .mockResolvedValueOnce({ rows: [{ respondidas: 2 }] })
       .mockResolvedValueOnce({ rows: [{ total: 4 }] });
     conTransaccion({ query: jest.fn().mockResolvedValue({ affectedRows: 1 }) });
@@ -301,7 +328,58 @@ describe('EvaluacionService - pruebas de caja blanca', () => {
     ]);
 
     expect(resultado.guardadas).toBe(2);
-    expect(resultado.progreso).toEqual({ respondidas: 2, total: 4, porcentaje: 50 });
+    expect(resultado.progreso).toEqual({
+      respondidas: 2,
+      total: 4,
+      porcentaje: 50,
+      obligatorias_respondidas: 2,
+      obligatorias_total: 4,
+      completo: false
+    });
+  });
+
+  test('TC-EVA-24b guardarRespuestas admite reactivos de texto y opción', async () => {
+    db.query
+      .mockResolvedValueOnce({ rows: [institucion] })
+      .mockResolvedValueOnce({ rows: [periodoAbierto] })
+      .mockResolvedValueOnce({ rows: [cuestionarioAbierto] })
+      .mockResolvedValueOnce({
+        rows: [
+          { id: 47, numero: 47, tipo_respuesta: 'opcion', opciones: '["Sí","No"]', obligatoria: 1 },
+          { id: 50, numero: 50, tipo_respuesta: 'texto', opciones: null, obligatoria: 1 }
+        ]
+      })
+      .mockResolvedValueOnce({ rows: [{ respondidas: 2 }] })
+      .mockResolvedValueOnce({ rows: [{ total: 51 }] })
+      .mockResolvedValueOnce({ rows: [{ respondidas: 2 }] })
+      .mockResolvedValueOnce({ rows: [{ total: 46 }] });
+    const cliente = { query: jest.fn().mockResolvedValue({ affectedRows: 1 }) };
+    conTransaccion(cliente);
+
+    const resultado = await evaluacionService.guardarRespuestas(usuario, [
+      { pregunta_id: 47, valor_texto: 'Sí' },
+      { pregunta_id: 50, valor_texto: 'Organismo X, 2024, nivel 1' }
+    ]);
+
+    expect(resultado.guardadas).toBe(2);
+    expect(cliente.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO respuestas'),
+      [9, 47, null, 'Sí']
+    );
+  });
+
+  test('TC-EVA-24c guardarRespuestas rechaza una opción no configurada', async () => {
+    db.query
+      .mockResolvedValueOnce({ rows: [institucion] })
+      .mockResolvedValueOnce({ rows: [periodoAbierto] })
+      .mockResolvedValueOnce({ rows: [cuestionarioAbierto] })
+      .mockResolvedValueOnce({
+        rows: [{ id: 47, numero: 47, tipo_respuesta: 'opcion', opciones: '["Sí","No"]', obligatoria: 1 }]
+      });
+    const error = await capturarError(
+      evaluacionService.guardarRespuestas(usuario, [{ pregunta_id: 47, valor_texto: 'Tal vez' }])
+    );
+    expect(error.codigo).toBe('OPCION_INVALIDA');
   });
 
   test('TC-EVA-25 guardarEvaluacionExterna guarda participacion y acreditaciones', async () => {

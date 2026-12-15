@@ -37,7 +37,7 @@ contraseña `123456`. Nunca lo ejecute sobre una base de producción.
 ### Pruebas
 
 ```powershell
-npm.cmd test                 # 243 pruebas unitarias
+npm.cmd test                 # 253 pruebas unitarias
 npm.cmd run test:coverage
 npm.cmd run test:seguridad   # requiere la API y la base de demostración activas
 ```
@@ -50,9 +50,24 @@ npm.cmd run test:seguridad   # requiere la API y la base de demostración activa
 npm run db:prod
 ```
 
-Crea la base con `database/01-schema.sql`, carga `database/02-catalogos.sql` y registra el primer
-administrador con `ADMIN_EMAIL` / `ADMIN_PASSWORD`. No carga datos de demostración y se detiene si
-la base ya tiene usuarios (protección contra pérdida de datos; `FORCE_DB_INIT=true` solo en pruebas).
+Crea la base con `database/01-schema.sql`, carga `database/02-catalogos.sql`, registra el primer
+administrador con `ADMIN_EMAIL` / `ADMIN_PASSWORD` e instala los jobs de mantenimiento y las
+protecciones de integridad. No carga datos de demostración y se detiene si la base ya tiene usuarios
+(protección contra pérdida de datos; `FORCE_DB_INIT=true` solo en pruebas).
+
+### Bases existentes
+
+Actualice una base ya operativa sin borrar información:
+
+```bash
+npm run db:migrate:externa   # rubro 8, reactivos 47-51, tipos de respuesta y valor_texto
+npm run db:jobs              # cierre automático de periodos, purgas y triggers de protección
+npm run db:migrate           # contexto de dimensiones y significados de la escala
+```
+
+Los jobs requieren el planificador de eventos de MySQL activo
+(`SET GLOBAL event_scheduler = ON;`). Las protecciones (triggers) se instalan aunque el planificador
+esté apagado.
 
 Variables, Docker, HTTPS, respaldos y listas de entrega: consulte
 `../sistema-sep-produccion/README-DESPLIEGUE.md`.

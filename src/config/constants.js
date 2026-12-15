@@ -367,6 +367,58 @@ const RUBROS_BASE = [
           'La institución cuenta con tableros de control, anuarios estadísticos o reportes de indicadores de desempeño generados por un sistema de monitoreo interno, los cuales evidencian la medición del impacto de las políticas educativas sobre la eficiencia terminal.'
       }
     ]
+  },
+  {
+    numero: 8,
+    nombre: 'Historial de Evaluación Externa (Datos Complementarios)',
+    descripcion:
+      'Participación en el SEAES, evaluaciones de otros organismos y comentarios complementarios.',
+    contexto:
+      'Este apartado recopila información complementaria sobre la participación de la institución en procesos de evaluación externa. Sus respuestas no forman parte del índice de madurez institucional; se utilizan para integrar el historial institucional y orientar acciones de acompañamiento de la SEV.',
+    es_complementario: true,
+    preguntas: [
+      {
+        numero: 47,
+        texto:
+          '¿La institución ha participado en el Sistema de Evaluación y Acreditación de la Educación Superior (SEAES)?',
+        tipo_respuesta: 'opcion',
+        opciones: ['Sí', 'No', 'En proceso de integración'],
+        obligatoria: true,
+        ayuda: 'Seleccione una opción.'
+      },
+      {
+        numero: 48,
+        texto:
+          'Indique el año más reciente en que la institución participó en el SEAES.',
+        tipo_respuesta: 'anio',
+        opciones: ['2022', '2023', '2024', '2025', '2026'],
+        obligatoria: true,
+        ayuda: 'Seleccione el año más reciente (2022–2026).'
+      },
+      {
+        numero: 49,
+        texto: '¿La institución ha sido evaluada o acreditada por otros organismos externos?',
+        tipo_respuesta: 'opcion',
+        opciones: ['Sí', 'No'],
+        obligatoria: true,
+        ayuda: 'Seleccione una opción.'
+      },
+      {
+        numero: 50,
+        texto:
+          'Especifique el organismo evaluador o acreditador, el año y el nivel o estatus obtenido.',
+        tipo_respuesta: 'texto',
+        obligatoria: true,
+        ayuda: 'Incluya organismo, año y nivel o estatus.'
+      },
+      {
+        numero: 51,
+        texto: 'Comentarios adicionales sobre el historial de evaluación externa (opcional).',
+        tipo_respuesta: 'texto',
+        obligatoria: false,
+        ayuda: 'Campo opcional.'
+      }
+    ]
   }
 ];
 

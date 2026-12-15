@@ -69,7 +69,9 @@ module.exports = {
     SELECT
       r.id AS rubro_id, r.numero AS rubro_numero, r.nombre AS rubro_nombre,
       r.descripcion AS rubro_descripcion, r.contexto AS rubro_contexto, r.orden,
-      p.id AS pregunta_id, p.numero AS pregunta_numero, p.texto AS pregunta_texto, p.version
+      r.es_complementario,
+      p.id AS pregunta_id, p.numero AS pregunta_numero, p.texto AS pregunta_texto,
+      p.tipo_respuesta, p.opciones, p.obligatoria, p.ayuda, p.version
     FROM rubros r
     LEFT JOIN preguntas p ON p.rubro_id = r.id AND p.activo = TRUE
     WHERE r.activo = TRUE
@@ -83,13 +85,19 @@ module.exports = {
   `,
 
   RESPUESTAS: `
-    SELECT pregunta_id, valor, fecha_respuesta
+    SELECT pregunta_id, valor, valor_texto, fecha_respuesta
     FROM respuestas
     WHERE cuestionario_id = ?
   `,
 
   TOTAL_PREGUNTAS: `
     SELECT CAST(COUNT(*) AS SIGNED) AS total FROM preguntas WHERE activo = TRUE
+  `,
+
+  TOTAL_OBLIGATORIAS: `
+    SELECT CAST(COUNT(*) AS SIGNED) AS total
+    FROM preguntas
+    WHERE activo = TRUE AND obligatoria = TRUE
   `,
 
   CONTAR_RESPUESTAS: `
@@ -99,14 +107,34 @@ module.exports = {
     WHERE r.cuestionario_id = ?
   `,
 
+  CONTAR_OBLIGATORIAS_RESPONDIDAS: `
+    SELECT CAST(COUNT(*) AS SIGNED) AS respondidas
+    FROM respuestas r
+    JOIN preguntas p ON p.id = r.pregunta_id AND p.activo = TRUE AND p.obligatoria = TRUE
+    WHERE r.cuestionario_id = ?
+      AND (
+        (r.valor IS NOT NULL AND r.valor BETWEEN 1 AND 5)
+        OR (r.valor_texto IS NOT NULL AND TRIM(r.valor_texto) <> '')
+      )
+  `,
+
   VALIDAR_PREGUNTAS: `
     SELECT id FROM preguntas WHERE activo = TRUE AND id IN (?)
   `,
 
+  PREGUNTAS_POR_IDS: `
+    SELECT id, numero, texto, tipo_respuesta, opciones, obligatoria, rubro_id
+    FROM preguntas
+    WHERE activo = TRUE AND id IN (?)
+  `,
+
   UPSERT_RESPUESTA: `
-    INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
-    VALUES (?,?,?)
-    ON DUPLICATE KEY UPDATE valor = VALUES(valor), fecha_respuesta = UTC_TIMESTAMP()
+    INSERT INTO respuestas (cuestionario_id, pregunta_id, valor, valor_texto)
+    VALUES (?,?,?,?)
+    ON DUPLICATE KEY UPDATE
+      valor = VALUES(valor),
+      valor_texto = VALUES(valor_texto),
+      fecha_respuesta = UTC_TIMESTAMP()
   `,
 
   EVALUACION_EXTERNA: `
@@ -152,9 +180,9 @@ module.exports = {
       CAST(SUM(CASE WHEN res.valor = 5 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_5,
       ROUND(AVG(res.valor), 2) AS promedio
     FROM rubros rb
-    LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE
+    LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE AND p.tipo_respuesta = 'escala'
     LEFT JOIN respuestas res ON res.pregunta_id = p.id AND res.cuestionario_id = ?
-    WHERE rb.activo = TRUE
+    WHERE rb.activo = TRUE AND rb.es_complementario = 0
     GROUP BY rb.id, rb.numero, rb.nombre, rb.descripcion, rb.contexto, rb.orden
     ORDER BY rb.orden ASC, rb.numero ASC
   `,
@@ -163,7 +191,7 @@ module.exports = {
     SELECT
       rb.numero AS rubro_numero, rb.nombre AS rubro_nombre,
       p.id AS pregunta_id, p.numero AS pregunta_numero, p.texto,
-      res.valor
+      p.tipo_respuesta, res.valor, res.valor_texto
     FROM respuestas res
     JOIN preguntas p ON p.id = res.pregunta_id
     JOIN rubros rb ON rb.id = p.rubro_id
@@ -183,6 +211,7 @@ module.exports = {
     JOIN preguntas p ON p.id = res.pregunta_id
     JOIN rubros rb ON rb.id = p.rubro_id
     WHERE c.institucion_id = ? AND c.estado = 'CERRADO' AND p.activo = TRUE
+      AND rb.es_complementario = 0 AND p.tipo_respuesta = 'escala'
     GROUP BY per.id, per.nombre, per.anio, per.numero, rb.id, rb.numero, rb.nombre
     ORDER BY per.anio ASC, per.numero ASC, rb.numero ASC
   `,
@@ -219,9 +248,12 @@ module.exports = {
   `,
 
   INSERTAR_RESPUESTA: `
-    INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
-    VALUES (?,?,?)
-    ON DUPLICATE KEY UPDATE valor = VALUES(valor), fecha_respuesta = UTC_TIMESTAMP()
+    INSERT INTO respuestas (cuestionario_id, pregunta_id, valor, valor_texto)
+    VALUES (?,?,?,?)
+    ON DUPLICATE KEY UPDATE
+      valor = VALUES(valor),
+      valor_texto = VALUES(valor_texto),
+      fecha_respuesta = UTC_TIMESTAMP()
   `,
 
   REAPERTURA_PENDIENTE: `

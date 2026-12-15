@@ -92,14 +92,20 @@ class DashboardService {
       { rows: niveles },
       { rows: preguntas },
       { rows: desglose },
-      { rows: comparativo }
+      { rows: comparativo },
+      { rows: externaGlobal },
+      { rows: externaRegion },
+      { rows: externaInstitucion }
     ] = await Promise.all([
       db.query(`${base} ${CONSULTAS.RESUMEN}`, parametros),
       db.query(`${base} ${CONSULTAS.DISTRIBUCION_RUBROS}`, parametros),
       db.query(`${base} ${CONSULTAS.DISTRIBUCION_NIVELES}`, parametros),
       db.query(`${base} ${CONSULTAS.DISTRIBUCION_PREGUNTAS}`, parametros),
       db.query(`${base} ${CONSULTAS.DESGLOSE_ENTIDADES}`, parametros),
-      db.query(`${base} ${CONSULTAS.COMPARATIVO_ENTIDADES}`, parametros)
+      db.query(`${base} ${CONSULTAS.COMPARATIVO_ENTIDADES}`, parametros),
+      db.query(`${base} ${CONSULTAS.EXTERNA_GLOBAL}`, parametros),
+      db.query(`${base} ${CONSULTAS.EXTERNA_POR_REGION}`, parametros),
+      db.query(`${base} ${CONSULTAS.EXTERNA_POR_INSTITUCION}`, parametros)
     ]);
 
     const historicoSql = dashboardQueries.construirHistorico(alcance);
@@ -156,6 +162,61 @@ class DashboardService {
       entidadesMap.get(fila.institucion_id).modulos[fila.rubro_id] = fila.promedio;
     });
 
+    const agruparExterna = (filas) => {
+      const mapa = new Map();
+      filas.forEach((fila) => {
+        if (!mapa.has(fila.pregunta_id)) {
+          mapa.set(fila.pregunta_id, {
+            pregunta_id: fila.pregunta_id,
+            numero: fila.numero,
+            texto: fila.texto,
+            tipo_respuesta: fila.tipo_respuesta,
+            respuestas: []
+          });
+        }
+        mapa.get(fila.pregunta_id).respuestas.push({
+          valor: fila.valor_texto,
+          total: Number(fila.total || 0)
+        });
+      });
+      return [...mapa.values()];
+    };
+
+    const regionesMap = new Map();
+    externaRegion.forEach((fila) => {
+      if (!regionesMap.has(fila.region)) regionesMap.set(fila.region, []);
+      regionesMap.get(fila.region).push(fila);
+    });
+
+    const institucionesMap = new Map();
+    externaInstitucion.forEach((fila) => {
+      if (!institucionesMap.has(fila.institucion_id)) {
+        institucionesMap.set(fila.institucion_id, {
+          institucion_id: fila.institucion_id,
+          institucion_nombre: fila.institucion_nombre,
+          region: fila.region,
+          respuestas: []
+        });
+      }
+      institucionesMap.get(fila.institucion_id).respuestas.push({
+        pregunta_id: fila.pregunta_id,
+        numero: fila.numero,
+        texto: fila.texto,
+        tipo_respuesta: fila.tipo_respuesta,
+        valor: fila.valor_texto
+      });
+    });
+
+    const evaluacionExterna = {
+      global: agruparExterna(externaGlobal),
+      porRegion: [...regionesMap.entries()]
+        .map(([region, filas]) => ({ region, preguntas: agruparExterna(filas) }))
+        .sort((a, b) => String(a.region).localeCompare(String(b.region), 'es')),
+      porInstitucion: [...institucionesMap.values()].sort((a, b) =>
+        String(a.institucion_nombre).localeCompare(String(b.institucion_nombre), 'es')
+      )
+    };
+
     return {
       periodo,
       periodos,
@@ -195,6 +256,7 @@ class DashboardService {
       })),
       desgloseEntidades: entidades,
       comparativoEntidades: [...entidadesMap.values()],
+      evaluacionExterna,
       historico
     };
   }

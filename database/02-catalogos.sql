@@ -125,6 +125,30 @@ Al marcar la opción de aceptación, usted manifiesta que ha leído y comprendid
 
 Última actualización: versión 2.0.', '2.0', 1);
 
+-- ----------------------------------------------------------------------------
+-- Historial de Evaluación Externa (Datos Complementarios): reactivos 47 a 51
+-- ----------------------------------------------------------------------------
+-- Este apartado es configurable desde el módulo Instrumento. El tipo de
+-- respuesta permite opciones, año o texto libre. No se promedia con la escala
+-- de madurez de las siete dimensiones.
+INSERT INTO rubros (id, numero, nombre, descripcion, contexto, orden, activo, es_complementario)
+VALUES (8, 8, 'Historial de Evaluación Externa (Datos Complementarios)', 'Participación en el SEAES, evaluaciones de otros organismos y comentarios complementarios.', 'Este apartado recopila información complementaria sobre la participación de la institución en procesos de evaluación externa. Sus respuestas no forman parte del índice de madurez institucional; se utilizan para integrar el historial institucional y orientar acciones de acompañamiento de la SEV.', 8, 1, 1);
+
+INSERT INTO preguntas (id, rubro_id, numero, texto, tipo_respuesta, opciones, obligatoria, ayuda, version, activo)
+VALUES (46, 8, 47, '¿La institución ha participado en el Sistema de Evaluación y Acreditación de la Educación Superior (SEAES)?', 'opcion', '["Sí", "No", "En proceso de integración"]', 1, 'Seleccione una opción.', '1.0', 1);
+
+INSERT INTO preguntas (id, rubro_id, numero, texto, tipo_respuesta, opciones, obligatoria, ayuda, version, activo)
+VALUES (47, 8, 48, 'Indique el año más reciente en que la institución participó en el SEAES.', 'anio', '["2022", "2023", "2024", "2025", "2026"]', 1, 'Seleccione el año más reciente (2022–2026).', '1.0', 1);
+
+INSERT INTO preguntas (id, rubro_id, numero, texto, tipo_respuesta, opciones, obligatoria, ayuda, version, activo)
+VALUES (48, 8, 49, '¿La institución ha sido evaluada o acreditada por otros organismos externos?', 'opcion', '["Sí", "No"]', 1, 'Seleccione una opción.', '1.0', 1);
+
+INSERT INTO preguntas (id, rubro_id, numero, texto, tipo_respuesta, opciones, obligatoria, ayuda, version, activo)
+VALUES (49, 8, 50, 'Especifique el organismo evaluador o acreditador, el año y el nivel o estatus obtenido.', 'texto', NULL, 1, 'Incluya organismo, año y nivel o estatus.', '1.0', 1);
+
+INSERT INTO preguntas (id, rubro_id, numero, texto, tipo_respuesta, opciones, obligatoria, ayuda, version, activo)
+VALUES (50, 8, 51, 'Comentarios adicionales sobre el historial de evaluación externa (opcional).', 'texto', NULL, 0, 'Campo opcional.', '1.0', 1);
+
 -- Periodo inicial: se crea el periodo del año en curso, abierto.
 INSERT INTO periodos (anio, numero, nombre, estado, fecha_apertura)
 VALUES (YEAR(CURDATE()), 1, CONCAT(YEAR(CURDATE()), '-1'), 'ABIERTO', UTC_TIMESTAMP());

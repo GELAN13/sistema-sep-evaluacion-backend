@@ -235,25 +235,52 @@ const sembrar = async (cliente) => {
   // Instrumento
   const idsPreguntas = [];
   const preguntasPorRubro = new Map();
+  const reactivosComplementarios = [];
   for (const rubro of RUBROS_BASE) {
     const insertado = await cliente.query(
-      `INSERT INTO rubros (numero, nombre, descripcion, contexto, orden)
-       VALUES (?,?,?,?,?)`,
-      [rubro.numero, rubro.nombre, rubro.descripcion, rubro.contexto || null, rubro.numero]
+      `INSERT INTO rubros (numero, nombre, descripcion, contexto, orden, es_complementario)
+       VALUES (?,?,?,?,?,?)`,
+      [
+        rubro.numero,
+        rubro.nombre,
+        rubro.descripcion,
+        rubro.contexto || null,
+        rubro.numero,
+        rubro.es_complementario ? 1 : 0
+      ]
     );
     const rubroId = insertado.insertId;
     const idsRubro = [];
     for (const pregunta of rubro.preguntas) {
       const insertada = await cliente.query(
-        `INSERT INTO preguntas (rubro_id, numero, texto, version)
-         VALUES (?,?,?,'2.0')`,
-        [rubroId, pregunta.numero, pregunta.texto]
+        `INSERT INTO preguntas
+           (rubro_id, numero, texto, tipo_respuesta, opciones, obligatoria, ayuda, version)
+         VALUES (?,?,?,?,?,?,?,'2.0')`,
+        [
+          rubroId,
+          pregunta.numero,
+          pregunta.texto,
+          pregunta.tipo_respuesta || 'escala',
+          pregunta.opciones ? JSON.stringify(pregunta.opciones) : null,
+          pregunta.obligatoria === false ? 0 : 1,
+          pregunta.ayuda || null
+        ]
       );
       idsRubro.push(insertada.insertId);
       idsPreguntas.push(insertada.insertId);
+      if (rubro.es_complementario) {
+        reactivosComplementarios.push({
+          id: insertada.insertId,
+          tipo: pregunta.tipo_respuesta || 'escala',
+          opciones: pregunta.opciones || []
+        });
+      }
     }
     preguntasPorRubro.set(rubro.numero, idsRubro);
   }
+  const idsEscala = idsPreguntas.filter(
+    (id) => !reactivosComplementarios.some((reactivo) => reactivo.id === id)
+  );
 
   // Respuestas del respaldo
   // Las respuestas del prototipo pertenecen a 6 módulos con 5 reactivos.
@@ -321,8 +348,8 @@ const sembrar = async (cliente) => {
     }
     const promedio = conteo > 0 ? Math.max(1, Math.min(5, Math.round(suma / conteo))) : 3;
     // Completa los reactivos nuevos que no existían en el respaldo original.
-    for (let indice = 0; indice < idsPreguntas.length; indice += 1) {
-      const preguntaId = idsPreguntas[indice];
+    for (let indice = 0; indice < idsEscala.length; indice += 1) {
+      const preguntaId = idsEscala[indice];
       if (respondidas.has(preguntaId)) continue;
       const valor = Math.max(1, Math.min(5, promedio + (indice % 2 === 0 ? 0 : -1)));
       valores.push([preguntaId, valor]);
@@ -334,6 +361,21 @@ const sembrar = async (cliente) => {
         `INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
          VALUES (?,?,?)`,
         [cuestionarioId, preguntaId, valor]
+      );
+    }
+
+    // Respuestas de demostración para el Historial de Evaluación Externa.
+    for (const reactivo of reactivosComplementarios) {
+      let valorTexto = 'Información de demostración.';
+      if (reactivo.tipo === 'opcion') {
+        valorTexto = reactivo.opciones[reactivo.id % reactivo.opciones.length] || 'Sí';
+      } else if (reactivo.tipo === 'anio') {
+        valorTexto = String(2022 + (reactivo.id % 5));
+      }
+      await cliente.query(
+        `INSERT INTO respuestas (cuestionario_id, pregunta_id, valor_texto)
+         VALUES (?,?,?)`,
+        [cuestionarioId, reactivo.id, valorTexto]
       );
     }
 
@@ -372,12 +414,12 @@ const sembrar = async (cliente) => {
       ]
     );
     const cuestionarioId = cuestionario.insertId;
-    for (let indice = 0; indice < idsPreguntas.length; indice += 1) {
+    for (let indice = 0; indice < idsEscala.length; indice += 1) {
       const base = 2 + ((institucionId + indice) % 3);
       await cliente.query(
         `INSERT INTO respuestas (cuestionario_id, pregunta_id, valor)
          VALUES (?,?,?)`,
-        [cuestionarioId, idsPreguntas[indice], Math.max(1, Math.min(4, base))]
+        [cuestionarioId, idsEscala[indice], Math.max(1, Math.min(4, base))]
       );
     }
   }

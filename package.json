@@ -12,6 +12,8 @@
     "db:check": "node scripts/check-db.js",
     "db:migrate": "node scripts/migrar-instrumento.js",
     "db:migrate:recuperacion": "node scripts/migrar-recuperacion.js",
+    "db:migrate:externa": "node scripts/migrar-evaluacion-externa.js",
+    "db:jobs": "node scripts/instalar-jobs-bd.js",
     "db:reset": "node scripts/setup-db.js",
     "minio:setup": "node scripts/setup-minio.js",
     "mail:test": "node scripts/probar-correo.js",

@@ -70,13 +70,13 @@ const CONSULTAS = {
         SELECT ROUND(AVG(r.valor), 2)
         FROM respuestas r
         JOIN base bb ON bb.cuestionario_id = r.cuestionario_id
-        WHERE bb.cuestionario_estado = 'CERRADO'
+        WHERE bb.cuestionario_estado = 'CERRADO' AND r.valor IS NOT NULL
       ) AS promedio_global,
       (
         SELECT CAST(COUNT(*) AS SIGNED)
         FROM respuestas r
         JOIN base bb ON bb.cuestionario_id = r.cuestionario_id
-        WHERE bb.cuestionario_estado = 'CERRADO'
+        WHERE bb.cuestionario_estado = 'CERRADO' AND r.valor IS NOT NULL
       ) AS total_respuestas
     FROM base
   `,
@@ -95,14 +95,14 @@ const CONSULTAS = {
       CAST(SUM(CASE WHEN r.valor = 5 THEN 1 ELSE 0 END) AS SIGNED) AS nivel_5,
       ROUND(AVG(r.valor), 2) AS promedio
     FROM rubros rb
-    LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE
+    LEFT JOIN preguntas p ON p.rubro_id = rb.id AND p.activo = TRUE AND p.tipo_respuesta = 'escala'
     LEFT JOIN (
       SELECT res.pregunta_id, res.valor
       FROM respuestas res
       JOIN base b ON b.cuestionario_id = res.cuestionario_id
       WHERE b.cuestionario_estado = 'CERRADO'
     ) r ON r.pregunta_id = p.id
-    WHERE rb.activo = TRUE
+    WHERE rb.activo = TRUE AND rb.es_complementario = 0
     GROUP BY rb.id, rb.numero, rb.nombre, rb.descripcion, rb.orden
     ORDER BY rb.orden ASC, rb.numero ASC
   `,
@@ -124,12 +124,12 @@ const CONSULTAS = {
       b.fecha_cierre,
       CAST(COUNT(r.valor) AS SIGNED) AS total_respuestas,
       ROUND(AVG(r.valor), 2) AS promedio_general,
-      (SELECT CAST(COUNT(*) AS SIGNED) FROM preguntas WHERE activo = TRUE) AS total_reactivos,
+      (SELECT CAST(COUNT(*) AS SIGNED) FROM preguntas WHERE activo = TRUE AND tipo_respuesta = 'escala') AS total_reactivos,
       CASE
         WHEN b.cuestionario_id IS NULL THEN 0
         ELSE ROUND(
           COUNT(r.valor) * 100.0 /
-          NULLIF((SELECT COUNT(*) FROM preguntas WHERE activo = TRUE), 0),
+          NULLIF((SELECT COUNT(*) FROM preguntas WHERE activo = TRUE AND tipo_respuesta = 'escala'), 0),
           0
         )
       END AS avance
@@ -167,6 +167,7 @@ const CONSULTAS = {
       WHERE b.cuestionario_estado = 'CERRADO'
     ) r ON r.pregunta_id = p.id
     WHERE p.activo = TRUE AND rb.activo = TRUE
+      AND p.tipo_respuesta = 'escala' AND rb.es_complementario = 0
     GROUP BY rb.id, rb.numero, rb.nombre, rb.orden, p.id, p.numero, p.texto
     ORDER BY rb.orden ASC, p.numero ASC
   `,
@@ -201,9 +202,54 @@ const CONSULTAS = {
     JOIN preguntas p ON p.id = r.pregunta_id AND p.activo = TRUE
     JOIN rubros rb ON rb.id = p.rubro_id AND rb.activo = TRUE
     WHERE b.cuestionario_estado = 'CERRADO'
+      AND p.tipo_respuesta = 'escala' AND rb.es_complementario = 0
     GROUP BY b.institucion_id, b.institucion_nombre, b.subsistema_nombre,
              rb.id, rb.numero, rb.nombre
     ORDER BY b.institucion_nombre ASC, rb.numero ASC
+  `,
+
+  EXTERNA_GLOBAL: `
+    SELECT
+      p.id AS pregunta_id, p.numero, p.texto, p.tipo_respuesta,
+      r.valor_texto,
+      CAST(COUNT(*) AS SIGNED) AS total
+    FROM base b
+    JOIN respuestas r ON r.cuestionario_id = b.cuestionario_id
+    JOIN preguntas p ON p.id = r.pregunta_id AND p.activo = TRUE
+    JOIN rubros rb ON rb.id = p.rubro_id AND rb.es_complementario = 1
+    WHERE b.cuestionario_estado = 'CERRADO'
+      AND r.valor_texto IS NOT NULL AND TRIM(r.valor_texto) <> ''
+    GROUP BY p.id, p.numero, p.texto, p.tipo_respuesta, r.valor_texto
+    ORDER BY p.numero ASC, total DESC
+  `,
+
+  EXTERNA_POR_REGION: `
+    SELECT
+      b.region, p.id AS pregunta_id, p.numero, p.texto, p.tipo_respuesta,
+      r.valor_texto,
+      CAST(COUNT(*) AS SIGNED) AS total
+    FROM base b
+    JOIN respuestas r ON r.cuestionario_id = b.cuestionario_id
+    JOIN preguntas p ON p.id = r.pregunta_id AND p.activo = TRUE
+    JOIN rubros rb ON rb.id = p.rubro_id AND rb.es_complementario = 1
+    WHERE b.cuestionario_estado = 'CERRADO'
+      AND r.valor_texto IS NOT NULL AND TRIM(r.valor_texto) <> ''
+    GROUP BY b.region, p.id, p.numero, p.texto, p.tipo_respuesta, r.valor_texto
+    ORDER BY b.region ASC, p.numero ASC, total DESC
+  `,
+
+  EXTERNA_POR_INSTITUCION: `
+    SELECT
+      b.institucion_id, b.institucion_nombre, b.region,
+      p.id AS pregunta_id, p.numero, p.texto, p.tipo_respuesta,
+      r.valor_texto
+    FROM base b
+    JOIN respuestas r ON r.cuestionario_id = b.cuestionario_id
+    JOIN preguntas p ON p.id = r.pregunta_id AND p.activo = TRUE
+    JOIN rubros rb ON rb.id = p.rubro_id AND rb.es_complementario = 1
+    WHERE b.cuestionario_estado = 'CERRADO'
+      AND r.valor_texto IS NOT NULL AND TRIM(r.valor_texto) <> ''
+    ORDER BY b.institucion_nombre ASC, p.numero ASC
   `
 };
 
@@ -237,6 +283,7 @@ const construirHistorico = (alcance = {}) => {
           JOIN subsistemas s ON s.id = i.subsistema_id
           WHERE c.periodo_id = per.id
             AND c.estado = 'CERRADO'
+            AND res.valor IS NOT NULL
             ${filtro}
         ) AS promedio,
         (
@@ -247,6 +294,7 @@ const construirHistorico = (alcance = {}) => {
           JOIN subsistemas s ON s.id = i.subsistema_id
           WHERE c.periodo_id = per.id
             AND c.estado = 'CERRADO'
+            AND res.valor IS NOT NULL
             ${filtro}
         ) AS total_respuestas
       FROM periodos per

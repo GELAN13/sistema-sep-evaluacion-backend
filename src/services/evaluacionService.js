@@ -9,10 +9,27 @@ const {
   parsearBooleano
 } = require('../utils/validators');
 
-const preguntaValida = (item, indice) => {
-  const preguntaId = Number(item?.pregunta_id);
-  const valor = Number(item?.valor);
+const TIPOS_RESPUESTA = new Set(['escala', 'opcion', 'anio', 'texto']);
 
+/** Convierte las opciones guardadas (JSON o texto) en un arreglo legible. */
+const normalizarOpciones = (opciones) => {
+  if (!opciones) return [];
+  if (Array.isArray(opciones)) return opciones.map((opcion) => String(opcion));
+  try {
+    const parseadas = JSON.parse(opciones);
+    if (Array.isArray(parseadas)) return parseadas.map((opcion) => String(opcion));
+  } catch {
+    // Las opciones también pueden capturarse como una lista separada por líneas.
+  }
+  return String(opciones)
+    .split(/\r?\n/)
+    .map((opcion) => opcion.trim())
+    .filter(Boolean);
+};
+
+/** Identificador válido para cualquier reactivo del instrumento. */
+const identificadorPregunta = (item, indice) => {
+  const preguntaId = Number(item?.pregunta_id);
   if (!Number.isInteger(preguntaId) || preguntaId <= 0) {
     throw new AppError(
       400,
@@ -20,14 +37,71 @@ const preguntaValida = (item, indice) => {
       'RESPUESTA_INVALIDA'
     );
   }
-  if (!Number.isInteger(valor) || valor < 1 || valor > 5) {
+  return preguntaId;
+};
+
+/** Normaliza y valida una respuesta según el tipo configurado del reactivo. */
+const respuestaSegunTipo = (item, pregunta) => {
+  const tipo = TIPOS_RESPUESTA.has(pregunta.tipo_respuesta) ? pregunta.tipo_respuesta : 'escala';
+  const preguntaId = Number(pregunta.id);
+  const obligatoria = Boolean(Number(pregunta.obligatoria));
+
+  if (tipo === 'escala') {
+    const valor = Number(item?.valor);
+    if (!Number.isInteger(valor) || valor < 1 || valor > 5) {
+      throw new AppError(
+        400,
+        `El valor del reactivo ${pregunta.numero} debe ser un entero entre 1 y 5.`,
+        'VALOR_INVALIDO'
+      );
+    }
+    return { pregunta_id: preguntaId, valor, valor_texto: null };
+  }
+
+  const texto = String(item?.valor_texto ?? item?.valor ?? '').trim();
+  if (!texto) {
+    if (obligatoria) {
+      throw new AppError(
+        400,
+        `El reactivo ${pregunta.numero} es obligatorio y no puede quedar vacío.`,
+        'RESPUESTA_OBLIGATORIA'
+      );
+    }
+    return null;
+  }
+
+  if (tipo === 'opcion') {
+    const opciones = normalizarOpciones(pregunta.opciones);
+    if (opciones.length > 0 && !opciones.includes(texto)) {
+      throw new AppError(
+        400,
+        `La opción seleccionada en el reactivo ${pregunta.numero} no es válida.`,
+        'OPCION_INVALIDA'
+      );
+    }
+  }
+
+  if (tipo === 'anio') {
+    const anio = Number(texto);
+    const anioMaximo = new Date().getFullYear() + 1;
+    if (!Number.isInteger(anio) || anio < 1900 || anio > anioMaximo) {
+      throw new AppError(
+        400,
+        `El año del reactivo ${pregunta.numero} no es válido.`,
+        'ANIO_INVALIDO'
+      );
+    }
+  }
+
+  if (texto.length > 2000) {
     throw new AppError(
       400,
-      `El valor de la pregunta ${preguntaId} debe ser un entero entre 1 y 5.`,
-      'VALOR_INVALIDO'
+      `La respuesta del reactivo ${pregunta.numero} excede 2000 caracteres.`,
+      'RESPUESTA_LARGA'
     );
   }
-  return { pregunta_id: preguntaId, valor };
+
+  return { pregunta_id: preguntaId, valor: null, valor_texto: texto };
 };
 
 /** Flujo de evaluación institucional: aviso, captura, cierre y resultados. */
@@ -116,17 +190,35 @@ class EvaluacionService {
       cuestionario && !cerrado && (periodoAbierto || estado === 'REABIERTO')
     );
 
-    const [{ rows: filas }, { rows: respuestas }, { rows: total }, { rows: externa }] =
-      await Promise.all([
-        db.query(queries.RUBROS_CON_PREGUNTAS),
-        cuestionario ? db.query(queries.RESPUESTAS, [cuestionario.id]) : Promise.resolve({ rows: [] }),
-        db.query(queries.TOTAL_PREGUNTAS),
-        cuestionario
-          ? db.query(queries.EVALUACION_EXTERNA, [cuestionario.id])
-          : Promise.resolve({ rows: [] })
-      ]);
+    const [
+      { rows: filas },
+      { rows: respuestas },
+      { rows: total },
+      { rows: obligatorias },
+      { rows: externa }
+    ] = await Promise.all([
+      db.query(queries.RUBROS_CON_PREGUNTAS),
+      cuestionario
+        ? db.query(queries.RESPUESTAS, [cuestionario.id])
+        : Promise.resolve({ rows: [] }),
+      db.query(queries.TOTAL_PREGUNTAS),
+      cuestionario
+        ? db.query(queries.CONTAR_OBLIGATORIAS_RESPONDIDAS, [cuestionario.id])
+        : Promise.resolve({ rows: [{ respondidas: 0 }] }),
+      cuestionario
+        ? db.query(queries.EVALUACION_EXTERNA, [cuestionario.id])
+        : Promise.resolve({ rows: [] })
+    ]);
 
-    const mapa = new Map(respuestas.map((r) => [r.pregunta_id, r.valor]));
+    const mapa = new Map(
+      respuestas.map((r) => [
+        r.pregunta_id,
+        {
+          valor: r.valor === null || r.valor === undefined ? null : Number(r.valor),
+          texto: r.valor_texto ?? null
+        }
+      ])
+    );
     const rubros = new Map();
     for (const fila of filas) {
       if (!rubros.has(fila.rubro_id)) {
@@ -136,22 +228,33 @@ class EvaluacionService {
           nombre: fila.rubro_nombre,
           descripcion: fila.rubro_descripcion,
           contexto: fila.rubro_contexto || null,
+          es_complementario: Boolean(Number(fila.es_complementario)),
           preguntas: []
         });
       }
       if (fila.pregunta_id) {
+        const guardada = mapa.get(fila.pregunta_id);
         rubros.get(fila.rubro_id).preguntas.push({
           id: fila.pregunta_id,
           numero: fila.pregunta_numero,
           texto: fila.pregunta_texto,
+          tipo_respuesta: fila.tipo_respuesta || 'escala',
+          opciones: normalizarOpciones(fila.opciones),
+          obligatoria: Boolean(Number(fila.obligatoria)),
+          ayuda: fila.ayuda || null,
           version: fila.version,
-          valor: mapa.get(fila.pregunta_id) || null
+          valor: guardada?.valor ?? null,
+          valor_texto: guardada?.texto ?? null
         });
       }
     }
 
-    const totalReactivos = total[0]?.total || 0;
+    const totalReactivos = Number(total[0]?.total || 0);
     const respondidas = respuestas.length;
+
+    const { rows: totalObligatorias } = await db.query(queries.TOTAL_OBLIGATORIAS);
+    const obligatoriasTotal = Number(totalObligatorias[0]?.total || 0);
+    const obligatoriasRespondidas = Number(obligatorias[0]?.respondidas || 0);
 
     // La escala de madurez se administra desde la base de datos para que sus
     // etiquetas y significados puedan actualizarse sin tocar el código.
@@ -185,7 +288,10 @@ class EvaluacionService {
       progreso: {
         respondidas,
         total: totalReactivos,
-        porcentaje: totalReactivos > 0 ? Math.round((respondidas / totalReactivos) * 100) : 0
+        porcentaje: totalReactivos > 0 ? Math.round((respondidas / totalReactivos) * 100) : 0,
+        obligatorias_respondidas: obligatoriasRespondidas,
+        obligatorias_total: obligatoriasTotal,
+        completo: obligatoriasTotal > 0 && obligatoriasRespondidas >= obligatoriasTotal
       },
       puede_editar: puedeEditar,
       cerrado
@@ -277,22 +383,21 @@ class EvaluacionService {
     }
 
     const vistos = new Set();
-    const normalizadas = respuestas.map((item, indice) => {
-      const respuesta = preguntaValida(item, indice);
-      if (vistos.has(respuesta.pregunta_id)) {
+    const ids = respuestas.map((item, indice) => {
+      const preguntaId = identificadorPregunta(item, indice);
+      if (vistos.has(preguntaId)) {
         throw new AppError(
           400,
-          `La pregunta ${respuesta.pregunta_id} está repetida en el envío.`,
+          `La pregunta ${preguntaId} está repetida en el envío.`,
           'PREGUNTA_DUPLICADA'
         );
       }
-      vistos.add(respuesta.pregunta_id);
-      return respuesta;
+      vistos.add(preguntaId);
+      return preguntaId;
     });
 
-    const ids = normalizadas.map((r) => r.pregunta_id);
-    const { rows: existentes } = await db.query(queries.VALIDAR_PREGUNTAS, [ids]);
-    if (existentes.length !== ids.length) {
+    const { rows: preguntas } = await db.query(queries.PREGUNTAS_POR_IDS, [ids]);
+    if (preguntas.length !== ids.length) {
       throw new AppError(
         400,
         'Una o más preguntas no existen o están inactivas.',
@@ -300,12 +405,22 @@ class EvaluacionService {
       );
     }
 
+    const porId = new Map(preguntas.map((pregunta) => [Number(pregunta.id), pregunta]));
+    const normalizadas = respuestas
+      .map((item, indice) => respuestaSegunTipo(item, porId.get(ids[indice])))
+      .filter(Boolean);
+
+    if (normalizadas.length === 0) {
+      throw new AppError(400, 'Debe enviar al menos una respuesta con contenido.', 'SIN_RESPUESTAS');
+    }
+
     await db.transaccion(async (cliente) => {
       for (const respuesta of normalizadas) {
         await cliente.query(queries.UPSERT_RESPUESTA, [
           cuestionario.id,
           respuesta.pregunta_id,
-          respuesta.valor
+          respuesta.valor,
+          respuesta.valor_texto
         ]);
       }
       if (cuestionario.estado === 'EN_CAPTURA') {
@@ -316,12 +431,17 @@ class EvaluacionService {
       }
     });
 
-    const [{ rows: conteo }, { rows: total }] = await Promise.all([
-      db.query(queries.CONTAR_RESPUESTAS, [cuestionario.id]),
-      db.query(queries.TOTAL_PREGUNTAS)
-    ]);
+    const [{ rows: conteo }, { rows: total }, { rows: obligatorias }, { rows: totalObligatorias }] =
+      await Promise.all([
+        db.query(queries.CONTAR_RESPUESTAS, [cuestionario.id]),
+        db.query(queries.TOTAL_PREGUNTAS),
+        db.query(queries.CONTAR_OBLIGATORIAS_RESPONDIDAS, [cuestionario.id]),
+        db.query(queries.TOTAL_OBLIGATORIAS)
+      ]);
     const respondidas = conteo[0].respondidas;
     const totalReactivos = total[0].total;
+    const obligatoriasTotal = Number(totalObligatorias[0]?.total || 0);
+    const obligatoriasRespondidas = Number(obligatorias[0]?.respondidas || 0);
 
     return {
       mensaje: 'Avance guardado correctamente.',
@@ -329,7 +449,10 @@ class EvaluacionService {
       progreso: {
         respondidas,
         total: totalReactivos,
-        porcentaje: totalReactivos > 0 ? Math.round((respondidas / totalReactivos) * 100) : 0
+        porcentaje: totalReactivos > 0 ? Math.round((respondidas / totalReactivos) * 100) : 0,
+        obligatorias_respondidas: obligatoriasRespondidas,
+        obligatorias_total: obligatoriasTotal,
+        completo: obligatoriasTotal > 0 && obligatoriasRespondidas >= obligatoriasTotal
       }
     };
   }
@@ -408,17 +531,17 @@ class EvaluacionService {
       throw new AppError(409, 'Debe aceptar el aviso de privacidad.', 'AVISO_NO_ACEPTADO');
     }
 
-    const [{ rows: conteo }, { rows: total }] = await Promise.all([
-      db.query(queries.CONTAR_RESPUESTAS, [cuestionario.id]),
-      db.query(queries.TOTAL_PREGUNTAS)
+    const [{ rows: conteo }, { rows: totalObligatorias }] = await Promise.all([
+      db.query(queries.CONTAR_OBLIGATORIAS_RESPONDIDAS, [cuestionario.id]),
+      db.query(queries.TOTAL_OBLIGATORIAS)
     ]);
-    const respondidas = conteo[0].respondidas;
-    const totalReactivos = total[0].total;
+    const respondidas = Number(conteo[0]?.respondidas || 0);
+    const totalReactivos = Number(totalObligatorias[0]?.total || 0);
 
-    if (respondidas < totalReactivos) {
+    if (totalReactivos > 0 && respondidas < totalReactivos) {
       throw new AppError(
         400,
-        `No es posible cerrar: faltan ${totalReactivos - respondidas} de ${totalReactivos} reactivos por responder.`,
+        `No es posible cerrar: faltan ${totalReactivos - respondidas} de ${totalReactivos} reactivos obligatorios por responder.`,
         'CUESTIONARIO_INCOMPLETO'
       );
     }

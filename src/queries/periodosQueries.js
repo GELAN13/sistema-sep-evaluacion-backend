@@ -52,8 +52,9 @@ module.exports = {
     SELECT
       r.id AS rubro_id, r.numero AS rubro_numero, r.nombre AS rubro_nombre,
       r.descripcion AS rubro_descripcion, r.contexto AS rubro_contexto,
-      r.orden, r.activo AS rubro_activo,
-      p.id AS pregunta_id, p.numero, p.texto, p.version, p.activo AS pregunta_activa
+      r.orden, r.activo AS rubro_activo, r.es_complementario,
+      p.id AS pregunta_id, p.numero, p.texto, p.version, p.activo AS pregunta_activa,
+      p.tipo_respuesta, p.opciones, p.obligatoria, p.ayuda
     FROM rubros r
     LEFT JOIN preguntas p ON p.rubro_id = r.id
     ORDER BY r.orden ASC, p.numero ASC
@@ -75,8 +76,9 @@ module.exports = {
   `,
 
   INSERTAR_PREGUNTA: `
-    INSERT INTO preguntas (rubro_id, numero, texto, version, activo)
-    VALUES (?,?,?,?,?)
+    INSERT INTO preguntas
+      (rubro_id, numero, texto, tipo_respuesta, opciones, obligatoria, ayuda, version, activo)
+    VALUES (?,?,?,?,?,?,?,?,?)
   `,
 
   SIGUIENTE_NUMERO_PREGUNTA: `
@@ -85,7 +87,12 @@ module.exports = {
 
   ACTUALIZAR_PREGUNTA: `
     UPDATE preguntas
-    SET texto = COALESCE(?, texto), activo = COALESCE(?, activo)
+    SET texto = COALESCE(?, texto),
+        tipo_respuesta = COALESCE(?, tipo_respuesta),
+        opciones = COALESCE(?, opciones),
+        obligatoria = COALESCE(?, obligatoria),
+        ayuda = COALESCE(?, ayuda),
+        activo = COALESCE(?, activo)
     WHERE id = ?
   `,
 
