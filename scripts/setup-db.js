@@ -64,8 +64,29 @@ const main = async () => {
 
   try {
     const esquema = fs.readFileSync(path.resolve(__dirname, '../database/schema.sql'), 'utf8');
-    console.log('[BD] Aplicando esquema MySQL...');
+    console.log('[BD] Aplicando esquema definitivo (estructura + catálogos)...');
     await conexion.query(esquema);
+
+    // El esquema definitivo ya incluye los catálogos oficiales y el instrumento.
+    // El sembrado de demostración los recrea con los IDs del respaldo original,
+    // así que se vacían primero para evitar llaves duplicadas en desarrollo.
+    console.log('[BD] Preparando datos de demostración...');
+    await conexion.query(`
+      SET FOREIGN_KEY_CHECKS = 0;
+      TRUNCATE TABLE respuestas;
+      TRUNCATE TABLE cuestionarios;
+      TRUNCATE TABLE evaluacion_externa;
+      TRUNCATE TABLE solicitudes_acceso;
+      TRUNCATE TABLE usuarios;
+      TRUNCATE TABLE avisos_privacidad;
+      TRUNCATE TABLE periodos;
+      TRUNCATE TABLE preguntas;
+      TRUNCATE TABLE rubros;
+      TRUNCATE TABLE niveles_madurez;
+      TRUNCATE TABLE instituciones;
+      TRUNCATE TABLE subsistemas;
+      SET FOREIGN_KEY_CHECKS = 1;
+    `);
 
     console.log('[BD] Cargando catálogos, instrumento y datos de demostración...');
     const conteos = await sembrar(cliente);

@@ -1,10 +1,9 @@
 /**
  * Inicializa una base de datos de producción:
- *   1. Aplica database/01-schema.sql (estructura).
- *   2. Aplica database/02-catalogos.sql (catálogos, instrumento y aviso).
- *   3. Crea el administrador principal con las variables ADMIN_EMAIL,
+ *   1. Aplica database/schema.sql (estructura, catálogos, instrumento y aviso).
+ *   2. Crea el administrador principal con las variables ADMIN_EMAIL,
  *      ADMIN_PASSWORD y, opcionalmente, ADMIN_NOMBRE y ADMIN_CARGO.
- *   4. Instala los jobs de mantenimiento y las protecciones de integridad.
+ *   3. Instala los jobs de mantenimiento y las protecciones de integridad.
  *
  * No carga usuarios ni cuestionarios de demostración.
  *
@@ -23,8 +22,7 @@ const env = require('../src/config/env');
 const { normalizarEmail, validarEmail, validarPassword } = require('../src/utils/validators');
 const { instalar: instalarJobs } = require('./instalar-jobs-bd');
 
-const RUTA_ESQUEMA = path.resolve(__dirname, '../database/01-schema.sql');
-const RUTA_CATALOGOS = path.resolve(__dirname, '../database/02-catalogos.sql');
+const RUTA_ESQUEMA = path.resolve(__dirname, '../database/schema.sql');
 
 const COMUNES = new Set([
   '12345678',
@@ -119,11 +117,8 @@ const main = async () => {
       }
     }
 
-    console.log('[BD] Aplicando estructura (database/01-schema.sql)...');
+    console.log('[BD] Aplicando esquema definitivo (database/schema.sql)...');
     await conexion.query(fs.readFileSync(RUTA_ESQUEMA, 'utf8'));
-
-    console.log('[BD] Cargando catálogos, instrumento y aviso de privacidad...');
-    await conexion.query(fs.readFileSync(RUTA_CATALOGOS, 'utf8'));
 
     console.log('[BD] Instalando jobs de mantenimiento y protecciones...');
     await instalarJobs(async (sql, parametros = []) => {

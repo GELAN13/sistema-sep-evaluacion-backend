@@ -50,19 +50,21 @@ npm.cmd run test:seguridad   # requiere la API y la base de demostración activa
 npm run db:prod
 ```
 
-Crea la base con `database/01-schema.sql`, carga `database/02-catalogos.sql`, registra el primer
-administrador con `ADMIN_EMAIL` / `ADMIN_PASSWORD` e instala los jobs de mantenimiento y las
-protecciones de integridad. No carga datos de demostración y se detiene si la base ya tiene usuarios
-(protección contra pérdida de datos; `FORCE_DB_INIT=true` solo en pruebas).
+Aplica el archivo único `database/schema.sql` (estructura, catálogos oficiales, instrumento,
+aviso de privacidad y periodo inicial), registra el primer administrador con `ADMIN_EMAIL` /
+`ADMIN_PASSWORD` e instala los jobs de mantenimiento y las protecciones de integridad. No carga
+datos de demostración y se detiene si la base ya tiene usuarios (protección contra pérdida de datos;
+`FORCE_DB_INIT=true` solo en pruebas).
 
-### Bases existentes
+### Base existente
 
-Actualice una base ya operativa sin borrar información:
+Una instalación nueva ya incluye todos los cambios (rubro 8, reactivos 47-51, tipos de respuesta,
+`valor_texto` y columnas de auditoría), por lo que no hay migraciones separadas. Para una base ya
+operativa solo hace falta reinstalar las protecciones y jobs:
 
 ```bash
-npm run db:migrate:externa   # rubro 8, reactivos 47-51, tipos de respuesta y valor_texto
 npm run db:jobs              # cierre automático de periodos, purgas y triggers de protección
-npm run db:migrate           # contexto de dimensiones y significados de la escala
+npm run db:check             # diagnóstico de tablas, catálogos y jobs
 ```
 
 Los jobs requieren el planificador de eventos de MySQL activo
@@ -86,10 +88,11 @@ src/
 ├── queries/            SQL parametrizado
 └── utils/              Validadores, códigos, errores
 database/
-├── 01-schema.sql       Estructura para instalación nueva
-├── 02-catalogos.sql    Catálogos, instrumento y aviso de privacidad
-├── schema.sql          Esquema base usado por db:setup (desarrollo)
-└── migrations/         Cambios para bases existentes
+└── schema.sql          Archivo único: estructura, catálogos, instrumento y aviso
+scripts/
+├── data/               Respaldo de demostración usado solo por db:setup
+├── seed.js             Datos de ejemplo para desarrollo (no viaja a producción)
+└── instalar-jobs-bd.js Triggers y eventos de mantenimiento
 ```
 
 ### Variables principales

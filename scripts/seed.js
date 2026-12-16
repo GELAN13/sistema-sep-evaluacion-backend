@@ -2,7 +2,7 @@
  * Datos iniciales del sistema.
  *
  * - Recupera subsistemas, instituciones, usuarios y respuestas del respaldo
- *   MySQL original (database/dump-extraido.json).
+ *   MySQL original (scripts/data/dump-extraido.json).
  * - Crea el instrumento oficial vigente: 7 dimensiones con los reactivos
  *   definidos en `RUBROS_BASE`.
  * - Crea periodos, aviso de privacidad, solicitudes de acceso de ejemplo y
@@ -14,7 +14,7 @@ const bcrypt = require('bcryptjs');
 const { RUBROS_BASE, ESCALA, AVISO_PRIVACIDAD } = require('../src/config/constants');
 const documentos = require('../src/services/documentosService');
 
-const RUTA_DUMP = path.resolve(__dirname, '../database/dump-extraido.json');
+const RUTA_DUMP = path.resolve(__dirname, 'data/dump-extraido.json');
 const RUTA_UPLOADS = path.resolve(__dirname, '../uploads/validaciones');
 
 const textoAscii = (texto) =>

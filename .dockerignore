@@ -9,6 +9,7 @@ tests
 docs
 uploads
 database/dump-extraido.json
+scripts/data/dump-extraido.json
 *.pdf
 *.bat
 .qodo

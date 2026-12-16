@@ -16,6 +16,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --chown=sep:sep src ./src
 COPY --chown=sep:sep \
   scripts/inicializar-bd-produccion.js \
+  scripts/instalar-jobs-bd.js \
   scripts/migrar-instrumento.js \
   scripts/migrar-recuperacion.js \
   scripts/check-db.js \
